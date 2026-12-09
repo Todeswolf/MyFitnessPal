@@ -217,7 +217,7 @@ VOLUME_ADJ_MIN, VOLUME_ADJ_MAX = -1, 2
 def recalibrate_volume(current: int, res: GroupResult) -> tuple[int, str]:
     """Adjust weekly sets (per slot) of a muscle group for the next block.
 
-    Individual dose-response varies a lot (Hubal 2005; Damas 2019). Rule set:
+    Individual dose-response varies a lot (Hubal et al. 2005). Rule set:
     * poor recovery                 -> -1 set
     * low adherence (< 70 %)        -> keep (the dose wasn't delivered)
     * progressed (>= 2 %)           -> keep (it works, don't add fatigue)

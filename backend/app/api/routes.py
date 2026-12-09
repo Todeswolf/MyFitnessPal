@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import hmac
 import io
+import os
 import re
 import sqlite3
 import tempfile
@@ -327,7 +328,9 @@ def export_csv(table: str, user: User = Depends(current_user), conn=Depends(get_
 @router.get("/export/database.sqlite")
 def export_db(user: User = Depends(current_user), conn=Depends(get_conn)):
     """Consistent snapshot via the SQLite online-backup API, without auth tables."""
-    tmp = Path(tempfile.mkstemp(suffix=".sqlite3")[1])
+    fd, name = tempfile.mkstemp(suffix=".sqlite3")
+    os.close(fd)
+    tmp = Path(name)
     dst = sqlite3.connect(tmp)
     conn.backup(dst)
     dst.execute("DELETE FROM auth_sessions")
