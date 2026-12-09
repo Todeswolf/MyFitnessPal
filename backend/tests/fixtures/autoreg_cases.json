@@ -1,0 +1,165 @@
+[
+ {
+  "fn": "next_load",
+  "args": [
+   80,
+   6,
+   2,
+   6,
+   2,
+   2.5
+  ],
+  "expected": 80.0
+ },
+ {
+  "fn": "next_load",
+  "args": [
+   80,
+   8,
+   3,
+   6,
+   2,
+   2.5
+  ],
+  "expected": 87.5
+ },
+ {
+  "fn": "next_load",
+  "args": [
+   80,
+   4,
+   1,
+   6,
+   2,
+   2.5
+  ],
+  "expected": 72.5
+ },
+ {
+  "fn": "next_load",
+  "args": [
+   100,
+   5,
+   0,
+   5,
+   1,
+   2.5
+  ],
+  "expected": 97.5
+ },
+ {
+  "fn": "next_load",
+  "args": [
+   60,
+   12,
+   4,
+   8,
+   2,
+   5
+  ],
+  "expected": 65
+ },
+ {
+  "fn": "next_load",
+  "args": [
+   20,
+   10,
+   2,
+   10,
+   2,
+   2
+  ],
+  "expected": 20
+ },
+ {
+  "fn": "next_load",
+  "args": [
+   100,
+   1,
+   0,
+   6,
+   2,
+   2.5
+  ],
+  "expected": 90.0
+ },
+ {
+  "fn": "next_load",
+  "args": [
+   140,
+   3,
+   0,
+   5,
+   2,
+   2.5
+  ],
+  "expected": 125.0
+ },
+ {
+  "fn": "next_load",
+  "args": [
+   50,
+   6,
+   2,
+   6,
+   1,
+   1.25
+  ],
+  "expected": 51.25
+ },
+ {
+  "fn": "next_reps_bodyweight",
+  "args": [
+   10,
+   2,
+   2,
+   6,
+   20
+  ],
+  "expected": 10
+ },
+ {
+  "fn": "next_reps_bodyweight",
+  "args": [
+   15,
+   4,
+   2,
+   6,
+   20
+  ],
+  "expected": 17
+ },
+ {
+  "fn": "next_reps_bodyweight",
+  "args": [
+   5,
+   0,
+   2,
+   6,
+   20
+  ],
+  "expected": 6
+ },
+ {
+  "fn": "next_reps_bodyweight",
+  "args": [
+   20,
+   5,
+   2,
+   6,
+   20
+  ],
+  "expected": 20
+ },
+ {
+  "fn": "next_reps_bodyweight",
+  "args": [
+   8,
+   1,
+   2,
+   6,
+   20
+  ],
+  "expected": 7
+ }
+]
