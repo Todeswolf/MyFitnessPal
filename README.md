@@ -25,6 +25,7 @@ funktioniert mit Mobilfunkrouter/CGNAT). Kein Ernährungstracking – bewusst.
 
 | | |
 |---|---|
+| [docs/TUTORIAL.md](docs/TUTORIAL.md) | **Technik-Tutorial:** wie die App gebaut ist – zum Selbstlernen |
 | [docs/SCIENCE.md](docs/SCIENCE.md) | Studienlage & warum der Plan so aussieht |
 | [docs/ALGORITHMS.md](docs/ALGORITHMS.md) | Alle Formeln und Entscheidungsregeln |
 | [docs/SECURITY.md](docs/SECURITY.md) | Sicherheitskonzept |
