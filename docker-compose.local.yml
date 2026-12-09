@@ -1,0 +1,24 @@
+# Lokaler Testbetrieb auf dem eigenen PC (ohne Tunnel, ohne HTTPS).
+#   docker compose -f docker-compose.local.yml up --build
+# Dann http://localhost:8000 öffnen. Setup-Token: local-test-token
+# NICHT für den Pi/Produktivbetrieb verwenden (Cookies ohne Secure-Flag).
+services:
+  app:
+    build: .
+    image: myfintesspal:local
+    environment:
+      MFP_COOKIE_SECURE: "0"
+      MFP_SETUP_TOKEN: local-test-token
+      MFP_TZ: Europe/Berlin
+    ports:
+      - "127.0.0.1:8000:8000"   # nur von diesem PC erreichbar
+    volumes:
+      - mfp-local-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  mfp-local-data:

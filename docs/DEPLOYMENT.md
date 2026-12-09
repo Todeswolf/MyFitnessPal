@@ -89,6 +89,15 @@ Geräte erreichbar (Ende-zu-Ende verschlüsselt, kein Dritter sieht den Klartext
 Handy braucht die Tailscale-App aktiv. `MFP_ALLOWED_ORIGINS` und `MFP_TRUST_PROXY_HEADER`
 entsprechend anpassen (Header leer lassen).
 
+## Lokal auf dem PC testen (Docker Desktop)
+
+```bash
+docker compose -f docker-compose.local.yml up --build
+```
+
+Browser: http://localhost:8000 · Setup-Token: `local-test-token`. Beenden mit Strg+C;
+Daten löschen: `docker compose -f docker-compose.local.yml down -v`.
+
 ## Lokale Entwicklung
 
 ```bash
