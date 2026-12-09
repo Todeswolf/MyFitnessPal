@@ -1,12 +1,19 @@
 # Daten für Data Science
 
-Alle Daten liegen in einer SQLite-Datei (`/data/myfintesspal.sqlite3` im Container). Das
+Alle Daten liegen in einer SQLite-Datei – im Browser des Handys (IndexedDB). Das
 Schema ist bewusst **long/tidy**: jede Zeile ist eine Beobachtung, und neben jedem Ist-Wert
 steht der Soll-Wert (was der Algorithmus vorgeschrieben hat). Damit lässt sich sowohl der
 eigene Fortschritt als auch der **Algorithmus selbst** evaluieren.
 
-**Export:** In der App unter Profil → Daten-Export (CSV je Tabelle oder komplette SQLite-DB ohne
-Zugangsdaten), oder per API: `GET /api/export/<tabelle>.csv`, `GET /api/export/database.sqlite`.
+**Export:** In der App unter Profil → Deine Daten:
+
+* **Backup (.sqlite)** – die komplette Datenbank als normale SQLite-Datei. Lässt sich direkt mit
+  Python (`sqlite3`, pandas), R oder „DB Browser for SQLite“ öffnen und wieder in die App einspielen.
+* **CSV-Export (ZIP)** – alle Tabellen unten als CSV (`mfp_<tabelle>.csv`, UTF-8, Komma-getrennt).
+
+Schema-Version: `PRAGMA user_version` = 2 (Migrationen in `frontend/src/core/migrations/`).
+Exporte der früheren Server-Version (Version 1) lassen sich einspielen und werden automatisch migriert.
+Die Tabelle `users` enthält nur den einen lokalen Nutzer (id 1).
 
 ## Tabellen
 
@@ -16,7 +23,7 @@ Zugangsdaten), oder per API: `GET /api/export/<tabelle>.csv`, `GET /api/export/d
 | `id` | UUID (vom Client erzeugt, idempotent) |
 | `workout_id`, `workout_date`, `workout_type` | Zugehörige Einheit |
 | `block_key` | Slot (z. B. `a_squat`, `home_push`, `hiit`) |
-| `exercise_id` | Übung/Variante (siehe `backend/app/engine/catalog.py`) |
+| `exercise_id` | Übung/Variante (siehe `frontend/src/core/catalog.ts`) |
 | `set_index`, `set_type` | Reihenfolge; `warmup`/`work`/`test`/`interval`/`steady`/`done` |
 | `target_load_kg`, `target_reps`, `target_rir`, `target_seconds` | **Vorgabe** |
 | `load_kg`, `reps`, `rir`, `seconds` | **Ist** (RIR = Wdh. in Reserve, 4 = „4+") |

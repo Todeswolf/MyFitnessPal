@@ -1,8 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { Icon, Toasts } from "./components/ui";
-import { api, cacheClear, flush, onOutboxChange } from "./lib/api";
-import { loadActive } from "./lib/store";
-import { AuthView } from "./views/Auth";
+import { BootError, api, ready } from "./lib/api";
 import { Onboarding } from "./views/Onboarding";
 import { PlanView } from "./views/Plan";
 import { ProgressView } from "./views/Progress";
@@ -28,46 +26,42 @@ export function navigate(r: Route) {
 }
 
 export function App() {
-  const [auth, setAuth] = useState<{ setup_required: boolean; authenticated: boolean } | null>(null);
+  const [bootErr, setBootErr] = useState<BootError | Error | null>(null);
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
   const [route, setRoute] = useState<Route>(readRoute());
-  const [pending, setPending] = useState(0);
-  const [offline, setOffline] = useState(!navigator.onLine);
-
-  const checkAuth = () =>
-    api("GET", "/api/auth/status")
-      .then(setAuth)
-      .catch(() => setAuth((a) => a ?? { setup_required: false, authenticated: !!loadActive() }));
+  const [saveErr, setSaveErr] = useState<string | null>(null);
 
   useEffect(() => {
-    void checkAuth();
+    ready()
+      .then(() => api("GET", "/api/profile"))
+      .then((p) => setOnboarded(p.onboarded))
+      .catch((e) => setBootErr(e));
     const onHash = () => setRoute(readRoute());
-    const onUnauth = () => setAuth({ setup_required: false, authenticated: false });
-    const net = () => setOffline(!navigator.onLine);
+    const onSaveErr = (e: Event) => setSaveErr((e as CustomEvent).detail);
+    const onSaved = () => setSaveErr(null);
     window.addEventListener("hashchange", onHash);
-    window.addEventListener("mfp:unauthorized", onUnauth);
-    window.addEventListener("online", net);
-    window.addEventListener("offline", net);
-    const off = onOutboxChange(setPending);
+    window.addEventListener("mfp:save-error", onSaveErr);
+    window.addEventListener("mfp:saved", onSaved);
     return () => {
       window.removeEventListener("hashchange", onHash);
-      window.removeEventListener("mfp:unauthorized", onUnauth);
-      window.removeEventListener("online", net);
-      window.removeEventListener("offline", net);
-      off();
+      window.removeEventListener("mfp:save-error", onSaveErr);
+      window.removeEventListener("mfp:saved", onSaved);
     };
   }, []);
 
-  useEffect(() => {
-    if (auth?.authenticated) {
-      void flush();
-      api("GET", "/api/profile").then((p) => setOnboarded(p.onboarded)).catch(() => setOnboarded(true));
-    }
-  }, [auth?.authenticated]);
-
-  if (!auth) return <div class="auth-wrap"><p class="muted center">Lade…</p></div>;
-  if (!auth.authenticated) {
-    return <><AuthView setup={auth.setup_required} onDone={() => { cacheClear(); void checkAuth(); }} /><Toasts /></>;
+  if (bootErr) {
+    return (
+      <div class="auth-wrap stack">
+        <h1 class="center">MyFintessPal</h1>
+        <div class="card stack">
+          <p>{bootErr.message}</p>
+          {bootErr instanceof BootError && bootErr.kind === "other-tab"
+            ? <p class="muted small">Schließe den anderen Tab und lade diese Seite neu – so können sich zwei Kopien nicht gegenseitig überschreiben.</p>
+            : <p class="muted small">Deine Daten wurden nicht verändert. Falls das Problem bleibt: unter „Profil“ lässt sich ein Backup wieder einspielen.</p>}
+          <button class="btn grad block" onClick={() => location.reload()}>Neu laden</button>
+        </div>
+      </div>
+    );
   }
   if (onboarded === null) return <div class="auth-wrap"><p class="muted center">Lade…</p></div>;
   if (!onboarded) return <><Onboarding onDone={() => setOnboarded(true)} /><Toasts /></>;
@@ -76,18 +70,16 @@ export function App() {
   return (
     <>
       <main class="app">
-        {(offline || pending > 0) && (
-          <div class="row" style={{ marginBottom: "10px" }}>
-            <span class="sync"><Icon name="cloud" size={16} />
-              {offline ? "Offline – Eingaben werden lokal gespeichert" : `${pending} Änderung(en) werden synchronisiert…`}
-            </span>
+        {saveErr && (
+          <div class="card" role="alert" style={{ borderColor: "var(--red)", marginBottom: "10px" }}>
+            <p class="small"><b>Speichern fehlgeschlagen.</b> Der Browser-Speicher ist evtl. voll. Bitte jetzt unter „Profil“ ein Backup erstellen.</p>
           </div>
         )}
         {route === "today" && <TodayView />}
         {route === "workout" && <WorkoutView />}
         {route === "plan" && <PlanView />}
         {route === "progress" && <ProgressView />}
-        {route === "settings" && <SettingsView onLogout={() => { cacheClear(); setAuth({ setup_required: false, authenticated: false }); }} />}
+        {route === "settings" && <SettingsView />}
       </main>
       <nav class="tabbar" aria-label="Hauptnavigation">
         {TABS.map((t) => (

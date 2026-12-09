@@ -10,3 +10,5 @@ frontend/dist/
 *.sqlite3
 *.sqlite3-*
 backups/
+*.sqlite
+frontend/e2e-out/

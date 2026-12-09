@@ -1,9 +1,12 @@
 # Algorithmen
 
-Alle Modelle sind reine Funktionen in `backend/app/engine/` (testbar, ohne DB). Die
-Persistenz/Orchestrierung liegt in `backend/app/services.py`.
+Alle Modelle sind reine Funktionen in `frontend/src/core/` (`strength.ts`, `adaptation.ts`,
+`planner.ts`, `catalog.ts`; testbar, ohne DB). Die Persistenz/Orchestrierung liegt in
+`frontend/src/core/services.ts`. Die Logik wurde zuerst in Python entwickelt (Branch
+`server-version`) und 1:1 portiert; ein aufgezeichnetes 16-Wochen-Szenario
+(`frontend/src/core/fixtures/scenario.json`) stellt sicher, dass beide Versionen identisch rechnen.
 
-## 1. Kraftschätzung: e1RM + Kalman-Filter (`strength.py`)
+## 1. Kraftschätzung: e1RM + Kalman-Filter (`strength.ts`)
 
 **Beobachtung pro Satz** (Epley, mit Reps-to-Failure = Wdh. + RIR):
 
@@ -34,8 +37,8 @@ e = Last·(1+(Wdh+RIR)/30);  neu = e / (1+(Zielwdh+Ziel-RIR)/30)
 neu = clamp(neu, 0,9·Last, 1,1·Last) → auf Scheiben-Inkrement runden (half-up)
 ```
 
-Die Funktion existiert **identisch in Python und TypeScript** (Offline-Fähigkeit im Gym);
-beide werden gegen `backend/tests/fixtures/autoreg_cases.json` getestet.
+Die Testfälle liegen in `frontend/src/core/fixtures/autoreg_cases.json` (ursprünglich gegen
+die Python-Version erzeugt).
 
 ## 3. Körpergewichts-Übungen ohne Geräte
 
@@ -56,7 +59,7 @@ für eine **Kapazität C (kg)** pro Muster (`bwcap:push|squat|hinge|pull`).
 **Rumpf (Halten):** einfacher Regelkreis – Kapazität = EWMA der Max-Haltezeit, Ziel 70 %,
 ab 75 s nächste Stufe (Kapazität × 0,6).
 
-## 4. Readiness (`adaptation.py`)
+## 4. Readiness (`adaptation.ts`)
 
 Komposit = Mittel aus Schlafqualität, Energie, (6 − Muskelkater), (6 − Stress) ∈ [1, 5].
 

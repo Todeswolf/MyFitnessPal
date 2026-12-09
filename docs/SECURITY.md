@@ -1,65 +1,60 @@
 # Sicherheitskonzept
 
-Bedrohungsmodell: Ein persönlicher Server, öffentlich über einen Tunnel erreichbar. Angreifer
-sind automatisierte Scanner, Credential-Stuffing und Cross-Site-Angriffe auf deinen Browser.
-Die Daten sind Gesundheitsdaten (DSGVO Art. 9) → Vertraulichkeit hat Priorität.
+MyFintessPal ist **local-first**: Es gibt keinen Server, kein Konto und keine Datenübertragung.
+Die App besteht nur aus statischen Dateien (HTML, JS, CSS, WebAssembly), die einmal von
+GitHub Pages geladen werden. Alle Trainingsdaten bleiben in einer SQLite-Datenbank im Browser
+des Handys.
 
-## Netzwerk
+Die frühere Server-Version (FastAPI auf dem Raspberry Pi, Login, Tunnel) liegt auf dem Branch
+`server-version`. Ihr Sicherheitskonzept ist dort in `docs/SECURITY.md` beschrieben.
 
-* **Kein offener Port** am Router oder Pi: `cloudflared` baut nur eine **ausgehende** Verbindung
-  auf (funktioniert hinter Mobilfunk-CGNAT). Compose veröffentlicht keine Ports.
-* Der App-Container hängt an einem `internal: true`-Netz: **kein Internetzugang** (selbst bei
-  einer Code-Ausführungslücke kein Nachladen/Exfiltrieren über das Netz).
-* TLS terminiert bei Cloudflare; empfohlen zusätzlich **Cloudflare Access** (Zero Trust,
-  E-Mail-OTP oder Passkey) vor die App schalten → Angreifer erreichen die App gar nicht erst.
-  Hinweis: Cloudflare sieht den entschlüsselten Verkehr (TLS-Terminierung). Wer das nicht will:
-  Tailscale (Ende-zu-Ende, nur eigene Geräte) – siehe DEPLOYMENT.md.
+## Bedrohungsmodell
 
-## Authentifizierung
+Die Daten sind Gesundheitsdaten (DSGVO Art. 9). Weil sie das Gerät nie verlassen, fallen ganze
+Angriffsklassen weg: Datenlecks beim Server, Credential-Stuffing, Brute-Force-Logins,
+Session-Diebstahl, CSRF und offene Ports.
 
-* Erstes Konto nur mit **Setup-Token** (aus `.env` oder einmalig in den lokalen Logs) –
-  verhindert, dass jemand die frisch gestartete Instanz „übernimmt".
-* Passwörter: **Argon2id** (argon2-cffi, RFC-9106-Profil), min. 12 Zeichen, automatisches Rehash.
-* Sitzungen: 256-bit-Zufallstoken im Cookie `__Host-mfp_session`
-  (`Secure; HttpOnly; SameSite=Strict; Path=/`). In der DB liegt nur der SHA-256-Hash.
-  30 Tage gleitend; „Überall abmelden"; Passwortwechsel beendet alle anderen Sitzungen.
-* Brute-Force: 10 Versuche/15 min pro IP (echte Client-IP über `CF-Connecting-IP`, nur wenn
-  konfiguriert) + Konto-Sperre ab 5 Fehlversuchen (1 min, verdoppelnd bis 1 h).
-  Konstante Antwortzeiten bei unbekanntem Nutzer (Dummy-Hash).
-* Audit-Log (`audit_log`): Logins, Fehlversuche, Sperren, Passwortwechsel.
+Was bleibt:
+
+| Risiko | Gegenmaßnahme |
+|---|---|
+| **Datenverlust** (Handy weg/kaputt, Browserdaten gelöscht, Speicher geräumt) | Backup-Erinnerung nach 7 Tagen; Backup per Teilen-Dialog (z. B. Google Drive); `navigator.storage.persist()` schützt vor automatischem Räumen; App installieren (Startbildschirm) |
+| **Eingeschleuster Code (XSS / Supply Chain)** könnte Daten auslesen | Strikte CSP; keine Fremd-Domains; keine Laufzeit-Abhängigkeiten außer Preact und sql.js; `package-lock.json` gepinnt; `npm audit` in der CI |
+| **Manipulierte Version auf GitHub Pages** (z. B. kompromittiertes GitHub-Konto) | 2-Faktor-Login für GitHub aktivieren; nur `main` wird veröffentlicht, nur nach grünen Tests |
+| **Jemand hat das entsperrte Handy** | Bildschirmsperre des Handys; die App hat bewusst keine eigene PIN (falsche Sicherheit, die Daten liegen ohnehin unverschlüsselt im Browserprofil) |
+| **Kaputte/fremde Backup-Datei** wird eingespielt | Prüfung auf SQLite-Format, `PRAGMA quick_check`, Schema-Version, genau ein lokaler Nutzer. Die vorherige Datenbank wird als `db.beforeImport` aufbewahrt |
+| **Zwei Tabs überschreiben sich gegenseitig** | Exklusive Web-Lock: Ein zweiter Tab wird blockiert |
 
 ## Web-Härtung
 
-* **CSRF:** SameSite=Strict + Pflicht-Header `X-MFP-CSRF` bei allen schreibenden Requests
-  (Formulare fremder Seiten können ihn nicht setzen; CORS-Preflights werden nie erlaubt)
-  + Origin-Prüfung.
-* **CSP:** `default-src 'self'`, keine Inline-Skripte/-Styles, keine Fremd-Domains,
-  `frame-ancestors 'none'`. Keine externen Fonts/CDNs/Tracker.
-* HSTS, `nosniff`, `Referrer-Policy: no-referrer`, COOP/CORP, restriktive Permissions-Policy.
-* API-Antworten `Cache-Control: no-store`; der Service Worker cacht **nie** `/api/*`.
-* Strikte Eingabevalidierung (Pydantic, `extra="forbid"`, Wertebereiche), parametrisierte SQL.
-* Pfad-Traversal-Schutz bei statischen Dateien; keine OpenAPI-/Docs-Endpunkte in Produktion.
+* **Content Security Policy** (als `<meta>`-Tag, weil GitHub Pages keine eigenen Header erlaubt):
+  `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; …`
+  * keine Inline-Skripte und -Styles
+  * keine fremden Domains, also auch keine Fonts, CDNs oder Tracker
+  * `connect-src 'self'`: Die App *kann* gar keine Daten an andere Server schicken
+  * `'wasm-unsafe-eval'` ist nötig, damit SQLite als WebAssembly laufen darf. Es erlaubt kein
+    `eval()` für JavaScript.
+* `Referrer-Policy: no-referrer` (per Meta-Tag).
+* Der Service Worker cacht nur die App-Dateien, keine Trainingsdaten.
 
-## Container
+## Datenintegrität
 
-* Non-root (UID 10001), `read_only` Root-FS, `cap_drop: ALL`, `no-new-privileges`,
-  Speicher-/PID-Limits, nur `/data` beschreibbar.
-* Abhängigkeiten gepinnt (`requirements.txt`, `package-lock.json`); Frontend-Tests laufen im Build.
+* **Validierung:** Alle Eingaben laufen durch dieselben Prüfregeln, die vorher der Server
+  hatte (`core/validate.ts`): Typen, Wertebereiche, keine unbekannten Felder. Das schützt den
+  Datensatz und die Algorithmen vor Tippfehlern.
+* **Atomarität:** Jede Änderung ist eine SQLite-Transaktion. Danach wird die *ganze*
+  Datenbankdatei in einer IndexedDB-Transaktion gespeichert. Ein Absturz verliert also
+  höchstens die letzte Eingabe und kann die Datei nicht beschädigen.
+* **SQL nur mit Platzhaltern** (`?`), nie mit eingesetzten Nutzereingaben.
+* **Migrationen** sind versioniert (`PRAGMA user_version`). Eine Datenbank aus einer *neueren*
+  App-Version wird abgelehnt statt beschädigt.
 
-## Daten
+## Grenzen (ehrlich)
 
-* SQLite mit WAL; tägliches Backup über die SQLite-Backup-API mit Integritätsprüfung,
-  optional verschlüsselt mit `age`, Rotation 30 Tage.
-* Der Datenbank-Export entfernt Passwort-Hash, Sitzungen und Audit-Log.
-
-## Empfohlene Pi-Härtung
-
-* SSH nur mit Schlüssel, `PasswordAuthentication no`; `unattended-upgrades`.
-* Docker-Images regelmäßig aktualisieren (`docker compose pull && docker compose build --pull`).
-* USB-SSD statt SD-Karte für `/var/lib/docker` (Langlebigkeit, Datenverlust).
-* Backups zusätzlich **außerhalb** des Pis speichern (verschlüsselt).
-
-## Bekannte Restrisiken / nächste Schritte
-
-* Passkeys/WebAuthn als zweiter Faktor (bis dahin: Cloudflare Access davorschalten).
-* Rate-Limit ist prozesslokal (ein Worker – passt für den Pi).
+* Die Datenbank liegt **unverschlüsselt** im Browserprofil, wie bei fast allen Apps.
+  Geschützt ist sie durch die Geräteverschlüsselung und die Bildschirmsperre des Handys.
+* Backups sind normale `.sqlite`-Dateien. Wer sie in einer Cloud speichert, vertraut diesem
+  Anbieter. Wer das nicht will, verschlüsselt die Datei vorher (z. B. mit `age`) oder speichert
+  sie lokal auf dem PC.
+* Die App-Dateien sind öffentlich (bei öffentlichem Repo). Das ist unkritisch, weil sie keine
+  Daten oder Geheimnisse enthalten.

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
-import { Seg, Stepper, toast } from "../components/ui";
-import { api, cacheGet, cacheSet } from "../lib/api";
+import { Seg, Stepper, fmtDate, toast } from "../components/ui";
+import { storageInfo } from "../core/storage";
+import { api, backupFile, cacheClear, cacheGet, cacheSet, csvFile, deleteAllData, deliver, importBackup, lastBackup, markBackedUp } from "../lib/api";
+import { saveActive } from "../lib/store";
 import type { Catalog, Profile } from "../lib/types";
 
 const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
@@ -27,11 +29,10 @@ export function ScheduleEditor({ schedule, onChange }: { schedule: Record<string
   );
 }
 
-export function SettingsView({ onLogout }: { onLogout: () => void }) {
+export function SettingsView() {
   const [p, setP] = useState<Profile | null>(null);
   const [cat, setCat] = useState<Catalog | null>(cacheGet("catalog"));
   const [dirty, setDirty] = useState(false);
-  const [pw, setPw] = useState({ current_password: "", new_password: "" });
 
   useEffect(() => {
     api<Profile>("GET", "/api/profile").then(setP);
@@ -47,15 +48,6 @@ export function SettingsView({ onLogout }: { onLogout: () => void }) {
       setDirty(false);
       toast("Gespeichert – gilt ab der nächsten Einheit");
     } catch (e) { toast((e as Error).message); }
-  };
-
-  const changePw = async (e: Event) => {
-    e.preventDefault();
-    try {
-      await api("POST", "/api/auth/password", pw);
-      setPw({ current_password: "", new_password: "" });
-      toast("Passwort geändert, andere Geräte abgemeldet");
-    } catch (er) { toast((er as Error).message); }
   };
 
   return (
@@ -101,31 +93,73 @@ export function SettingsView({ onLogout }: { onLogout: () => void }) {
 
       {dirty && <button class="btn grad lg block" style={{ position: "sticky", bottom: "90px", zIndex: 5 }} onClick={save}>Änderungen speichern</button>}
 
-      <div class="card stack">
-        <h2>Daten-Export</h2>
-        <p class="muted small">Alle Rohdaten im „tidy"-Format für Python/R. Beschreibung der Spalten: docs/DATA.md im Repo.</p>
-        <div class="chips">
-          {["sets", "workouts", "readiness", "body_metrics", "state_history", "benchmarks", "mesocycles"].map((t) => (
-            <a class="chip" href={`/api/export/${t}.csv`} download>{t}.csv</a>
-          ))}
-        </div>
-        <a class="btn block" href="/api/export/database.sqlite" download>Komplette Datenbank (SQLite)</a>
-      </div>
-
-      <form class="card stack" onSubmit={changePw}>
-        <h2>Sicherheit</h2>
-        <label class="field">Aktuelles Passwort
-          <input class="input" type="password" autocomplete="current-password" value={pw.current_password} onInput={(e) => setPw({ ...pw, current_password: (e.target as HTMLInputElement).value })} />
-        </label>
-        <label class="field">Neues Passwort (mind. 12 Zeichen)
-          <input class="input" type="password" autocomplete="new-password" value={pw.new_password} onInput={(e) => setPw({ ...pw, new_password: (e.target as HTMLInputElement).value })} />
-        </label>
-        <button class="btn block" disabled={!pw.current_password || pw.new_password.length < 12}>Passwort ändern</button>
-        <button type="button" class="btn danger block" onClick={async () => { await api("POST", "/api/auth/logout-all"); onLogout(); }}>Auf allen Geräten abmelden</button>
-        <button type="button" class="btn ghost block" onClick={async () => { await api("POST", "/api/auth/logout").catch(() => {}); onLogout(); }}>Abmelden</button>
-      </form>
+      <DataCard />
 
       <p class="tiny faint center">MyFintessPal · Kein Ersatz für ärztlichen Rat. Bei Schmerzen, Schwindel oder Brustdruck Training abbrechen.</p>
+    </div>
+  );
+}
+
+async function run(label: string, fn: () => Promise<unknown>) {
+  try { await fn(); } catch (e) { toast(`${label}: ${(e as Error).message}`); }
+}
+
+export async function pickAndImport() {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".sqlite,.sqlite3,.db,application/vnd.sqlite3,application/octet-stream";
+  input.onchange = () => {
+    const f = input.files?.[0];
+    if (!f) return;
+    if (!confirm(`„${f.name}“ einspielen? Alle aktuellen Daten in der App werden dadurch ersetzt.`)) return;
+    void run("Import fehlgeschlagen", async () => {
+      await importBackup(f);
+      saveActive(null);
+      cacheClear();
+      location.hash = "#/today";
+      location.reload();
+    });
+  };
+  input.click();
+}
+
+function DataCard() {
+  const [last, setLast] = useState<string | null>(null);
+  const [info, setInfo] = useState<{ persisted: boolean | null; usage: number | null }>({ persisted: null, usage: null });
+  useEffect(() => { void lastBackup().then(setLast); void storageInfo().then(setInfo); }, []);
+
+  const backup = (share: boolean) => run("Backup fehlgeschlagen", async () => {
+    if (await deliver(await backupFile(), share)) {
+      await markBackedUp();
+      setLast(await lastBackup());
+      toast("Backup erstellt");
+    }
+  });
+
+  return (
+    <div class="card stack">
+      <h2>Deine Daten</h2>
+      <p class="muted small">
+        Alle Daten liegen nur auf diesem Gerät, in diesem Browser. Es gibt keinen Server und kein Konto.
+        Deshalb gilt: <b>Regelmäßig ein Backup machen</b> (z. B. per Teilen in Google Drive), sonst sind die
+        Daten bei Verlust des Handys weg.
+      </p>
+      <p class="small">Letztes Backup: <b>{last ? fmtDate(last.slice(0, 10), { day: "numeric", month: "long", year: "numeric" }) : "noch nie"}</b></p>
+      <button class="btn grad block" onClick={() => backup(true)}>Backup teilen / speichern</button>
+      <button class="btn block" onClick={() => backup(false)}>Backup herunterladen (.sqlite)</button>
+      <button class="btn block" onClick={() => void pickAndImport()}>Backup einspielen …</button>
+      <h3>Für Datenanalyse</h3>
+      <p class="muted small">Alle Tabellen als CSV („tidy“-Format) in einer ZIP-Datei, oder direkt die .sqlite-Datei für pandas/R. Spalten: docs/DATA.md im Repo.</p>
+      <button class="btn block" onClick={() => run("Export fehlgeschlagen", async () => { await deliver(await csvFile(), false); })}>CSV-Export (ZIP)</button>
+      <p class="tiny faint">
+        Speicher: {info.persisted === true ? "dauerhaft (vom Browser geschützt)" : info.persisted === false ? "nicht dauerhaft – App am besten auf dem Startbildschirm installieren" : "unbekannt"}
+        {info.usage !== null && ` · belegt ca. ${(info.usage / 1024 / 1024).toFixed(1)} MB`}
+      </p>
+      <button class="btn danger block" onClick={() => {
+        if (!confirm("Wirklich ALLE Trainingsdaten auf diesem Gerät löschen?")) return;
+        if (prompt("Zur Bestätigung LÖSCHEN eintippen") !== "LÖSCHEN") return;
+        void run("Löschen fehlgeschlagen", async () => { await deleteAllData(); saveActive(null); cacheClear(); location.hash = "#/today"; location.reload(); });
+      }}>Alle Daten löschen</button>
     </div>
   );
 }

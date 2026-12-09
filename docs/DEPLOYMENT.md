@@ -1,109 +1,88 @@
-# Deployment auf dem Raspberry Pi 4 (4 GB) mit Tunnel
+# Veröffentlichen, installieren, sichern
 
-Ziel: App läuft dauerhaft auf dem Pi, erreichbar per HTTPS vom Handy – obwohl der
-Mobilfunkrouter keine öffentliche IP / Portfreigabe hat (CGNAT). Lösung: **Cloudflare Tunnel**
-(ausgehende Verbindung, kein offener Port). Ressourcenbedarf: ~80–150 MB RAM.
+Die App besteht nur aus statischen Dateien. Jeder Webspace mit HTTPS kann sie ausliefern.
+Hier beschrieben ist **GitHub Pages**: kostenlos und automatisch bei jedem Push.
 
-## 0. Voraussetzungen
+> Warum überhaupt HTTPS-Hosting, wenn alles lokal läuft? Browser erlauben Service Worker
+> (Offline-Betrieb), „Zum Startbildschirm hinzufügen“ und dauerhaften Speicher nur für Seiten
+> über HTTPS. Nach dem ersten Laden braucht die App kein Netz mehr.
 
-* Raspberry Pi OS **64-bit** (Bookworm oder neuer), idealerweise von USB-SSD gebootet.
-* Eine eigene Domain, deren DNS bei Cloudflare liegt (Free-Plan reicht).
-  Keine Domain? → Alternative mit Tailscale am Ende.
+## 1. GitHub Pages einschalten (einmalig)
 
-## 1. Pi vorbereiten
+GitHub Pages ist für **öffentliche** Repositories kostenlos. Für private Repositories braucht
+es einen bezahlten GitHub-Plan. Öffentlich machen ist hier unkritisch: Das Repo enthält nur
+Code, keine Trainingsdaten und keine Geheimnisse.
 
-```bash
-sudo apt update && sudo apt full-upgrade -y
-sudo apt install -y git unattended-upgrades
-curl -fsSL https://get.docker.com | sh
-sudo usermod -aG docker $USER   # danach neu einloggen
-```
+1. GitHub → Repository → **Settings → General → Danger Zone → Change visibility → Public**
+   (oder bezahlter Plan: dann unter **Settings → Secrets and variables → Actions → Variables**
+   die Variable `DEPLOY_PAGES` = `true` anlegen).
+2. **Settings → Pages → Build and deployment → Source: „GitHub Actions“.**
+3. Unter **Actions** den Workflow „Deploy to GitHub Pages“ einmal per **Run workflow** starten
+   (danach läuft er bei jedem Push auf `main` automatisch).
+4. Die Adresse steht anschließend unter Settings → Pages, z. B.
+   `https://<dein-github-name>.github.io/MyFitnessPal/`.
 
-## 2. Code holen und konfigurieren
+Der Workflow (`.github/workflows/deploy.yml`) führt vor jeder Veröffentlichung alle Tests aus.
+Eine kaputte Version wird also nicht veröffentlicht.
 
-```bash
-git clone <dein-repo-url> ~/myfintesspal
-cd ~/myfintesspal
-cp .env.example .env
-openssl rand -base64 24          # -> als MFP_SETUP_TOKEN in .env eintragen
-chmod 600 .env
-```
+**Alternative ohne öffentliches Repo:** Cloudflare Pages oder Netlify (beide kostenlos, auch
+mit privaten Repos). Build-Befehl: `cd frontend && npm ci && npm run build`, Ausgabeordner:
+`frontend/dist`.
 
-## 3. Cloudflare Tunnel anlegen
+## 2. Auf dem Handy installieren
 
-1. Cloudflare Dashboard → **Zero Trust → Networks → Tunnels → Create a tunnel** (cloudflared).
-2. Token kopieren → in `.env` als `TUNNEL_TOKEN`.
-3. **Public Hostname** hinzufügen: z. B. `fit.deinedomain.de` → Service `HTTP` → `app:8000`.
-4. `MFP_ALLOWED_ORIGINS=https://fit.deinedomain.de` in `.env` setzen.
-5. Empfohlen: **Zero Trust → Access → Applications** → Self-hosted für `fit.deinedomain.de`,
-   Policy „Emails = deine Adresse", Login per One-Time-PIN. Session-Dauer z. B. 1 Monat,
-   damit die installierte PWA nicht ständig neu fragt.
+* **Android (Chrome):** Adresse öffnen → Menü ⋮ → **„App installieren“** bzw. „Zum
+  Startbildschirm hinzufügen“.
+* **iPhone (Safari):** Adresse öffnen → Teilen-Symbol → **„Zum Home-Bildschirm“**.
+  Wichtig auf dem iPhone: Die App *immer über das Home-Bildschirm-Symbol* öffnen. Safari-Tabs
+  und die installierte App haben getrennte Speicher.
 
-## 4. Starten
+Die Installation ist mehr als Kosmetik. Installierte Apps bekommen vom Browser eher
+**dauerhaften Speicher** zugesprochen, der nicht automatisch geräumt wird. Den Status zeigt die
+App unter Profil → Deine Daten.
 
-```bash
-docker compose build        # baut Frontend + Backend für arm64 (dauert beim 1. Mal einige Minuten)
-docker compose up -d
-docker compose ps           # app sollte "healthy" werden
-```
+## 3. Backups – das Wichtigste
 
-Dann `https://fit.deinedomain.de` am Handy öffnen → Setup-Token, Benutzername, Passwort →
-im Browser-Menü **„Zum Startbildschirm hinzufügen"** (Android: Chrome; iOS: Safari → Teilen).
+Weil es keinen Server gibt, existieren deine Daten **nur auf dem Handy**. Deshalb:
 
-## 5. Backups
+* **Profil → Backup teilen / speichern** öffnet den Teilen-Dialog. Dort z. B. „In Drive
+  speichern“ wählen oder dir die Datei per Mail schicken.
+* Die App erinnert auf dem Heute-Screen, wenn das letzte Backup älter als 7 Tage ist.
+* **Wiederherstellen** (neues Handy, Browserdaten gelöscht): App öffnen → im ersten Schritt
+  „Ich habe schon ein Backup – einspielen“, oder später unter Profil → Backup einspielen.
+* Ein Backup ist eine normale SQLite-Datei. Man kann sie am PC direkt analysieren
+  (`python analysis/example_analysis.py myfintesspal-2026-01-31.sqlite`).
+* Exporte der früheren Server-Version (`myfintesspal.sqlite3`) lassen sich genauso einspielen.
 
-```bash
-deploy/backup.sh                                   # manuell
-sudo cp deploy/myfintesspal-backup.* /etc/systemd/system/
-# Pfade/User in der .service-Datei anpassen, dann:
-sudo systemctl daemon-reload && sudo systemctl enable --now myfintesspal-backup.timer
-```
+## 4. Updates
 
-Verschlüsselt (empfohlen, wenn Backups den Pi verlassen): `sudo apt install age`,
-Schlüssel mit `age-keygen` erzeugen, `AGE_RECIPIENT=age1…` in der Service-Datei als
-`Environment=` setzen. Wiederherstellen: `deploy/restore.sh backups/<datei>.sqlite3.gz`.
+Jeder Push auf `main` veröffentlicht automatisch eine neue Version. Die App holt sie beim
+nächsten Öffnen mit Netz. Die Datenbank wird dabei bei Bedarf automatisch migriert, die Daten
+bleiben erhalten.
 
-## 6. Updates
+## 5. Lokal entwickeln und testen
 
 ```bash
-cd ~/myfintesspal && git pull
-docker compose build --pull && docker compose up -d
+cd frontend
+npm install
+npm run dev            # Entwicklungsserver mit Hot Reload: http://localhost:5173
+npm test               # alle Unit- und Integrationstests
+npm run build          # Produktions-Build nach frontend/dist
+npm run preview        # Build lokal ansehen: http://localhost:4173
 ```
 
-Datenbank-Migrationen laufen automatisch beim Start (`backend/app/migrations/NNN_*.sql`).
-Vor Updates sicherheitshalber `deploy/backup.sh`. Das `cloudflared`-Image in
-`docker-compose.yml` sollte auf eine feste Version gepinnt werden.
+Vom Handy im selben WLAN testen: `npm run dev -- --host` und die angezeigte
+`http://192.168.…`-Adresse öffnen. Ohne HTTPS laufen dort aber weder Service Worker noch
+Installation. Für einen echten Test also besser die GitHub-Pages-Adresse verwenden.
 
-## Alternative ohne Domain: Tailscale
-
-Tailscale auf Pi und Handy installieren, dann auf dem Pi:
+Browser-Ende-zu-Ende-Test (braucht das npm-Paket `playwright`):
 
 ```bash
-# Compose: tunnel-Service entfernen, beim app-Service "ports: ['127.0.0.1:8000:8000']" ergänzen
-# und dort networks durch das Default-Netz ersetzen (internal-Netze können keine Ports veröffentlichen)
-sudo tailscale serve --bg 8000
+npm run build && npm run preview &
+npm run e2e
 ```
 
-Ergebnis: `https://<pi-name>.<tailnet>.ts.net` mit gültigem Zertifikat, nur für deine eigenen
-Geräte erreichbar (Ende-zu-Ende verschlüsselt, kein Dritter sieht den Klartext). Nachteil: Das
-Handy braucht die Tailscale-App aktiv. `MFP_ALLOWED_ORIGINS` und `MFP_TRUST_PROXY_HEADER`
-entsprechend anpassen (Header leer lassen).
+## Und der Raspberry Pi?
 
-## Lokal auf dem PC testen (Docker Desktop)
-
-```bash
-docker compose -f docker-compose.local.yml up --build
-```
-
-Browser: http://localhost:8000 · Setup-Token: `local-test-token`. Beenden mit Strg+C;
-Daten löschen: `docker compose -f docker-compose.local.yml down -v`.
-
-## Lokale Entwicklung
-
-```bash
-cd backend && pip install -r requirements-dev.txt
-MFP_COOKIE_SECURE=0 MFP_SETUP_TOKEN=dev-token-123 python -m uvicorn app.main:app_factory --factory --reload
-cd frontend && npm install && npm run dev     # http://localhost:5173, /api wird proxied
-```
-
-Tests: `cd backend && pytest` · `cd frontend && npm test && npm run typecheck`.
+Wird nicht mehr gebraucht. Die frühere Server-Variante (FastAPI + Cloudflare Tunnel) liegt
+vollständig auf dem Branch `server-version`, falls du sie dir ansehen oder weiterbetreiben willst.

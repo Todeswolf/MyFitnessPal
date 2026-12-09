@@ -1,13 +1,19 @@
 # Technik-Tutorial: Wie MyFintessPal gebaut ist – und wie du so etwas selbst baust
 
-Dieses Tutorial geht den **echten Code** dieses Repos Schritt für Schritt durch. Ziel ist nicht
-nur zu zeigen *was* da steht, sondern *warum* – welche Entscheidungen getroffen wurden, welche
+Dieses Tutorial geht den **echten Code** dieses Repos Schritt für Schritt durch. Es zeigt nicht
+nur, *was* dort steht, sondern auch *warum*: welche Entscheidungen getroffen wurden, welche
 Alternativen es gab, welche Fehler passiert sind und wie man sie findet. Wenn du es
 durcharbeitest, solltest du am Ende eine vergleichbare App selbst planen und bauen können.
 
-> **Wie lesen?** Kapitel 1–3 geben den Überblick. Danach kannst du linear lesen (empfohlen)
+Die App hat eine kleine Geschichte, und die ist selbst lehrreich: Zuerst war sie eine klassische
+**Client-Server-App** mit Python-Backend auf einem Raspberry Pi (Branch `server-version`).
+Dann kam die Frage: *„Braucht es überhaupt einen Server, wenn die App nur für mich ist?“*
+Die Antwort war nein. Die App wurde zu einer **Local-first-App** umgebaut, die komplett im
+Browser läuft. Kapitel 14 zeigt, wie man so einen Umbau macht, ohne dabei etwas kaputtzumachen.
+
+> **Wie lesen?** Kapitel 1–4 geben den Überblick. Danach kannst du linear lesen (empfohlen)
 > oder direkt in einen Bereich springen. Öffne beim Lesen immer die genannte Datei daneben.
-> Jedes größere Kapitel endet mit **„Selbst ausprobieren"**.
+> Viele Kapitel enden mit **„Selbst ausprobieren“**.
 
 ---
 
@@ -17,24 +23,25 @@ durcharbeitest, solltest du am Ende eine vergleichbare App selbst planen und bau
 2. [Technologie-Entscheidungen und Alternativen](#2-technologie-entscheidungen-und-alternativen)
 3. [Arbeitsumgebung einrichten](#3-arbeitsumgebung-einrichten)
 4. [Repo-Struktur](#4-repo-struktur)
-5. [Backend-Grundlagen: Konfiguration & Datenbank](#5-backend-grundlagen-konfiguration--datenbank)
+5. [SQLite im Browser: Datenbank, Transaktionen, Migrationen](#5-sqlite-im-browser)
 6. [Datenmodell: Daten so speichern, dass man sie analysieren kann](#6-datenmodell)
 7. [Die Trainings-Engine: Algorithmen als reine Funktionen](#7-die-trainings-engine)
 8. [Der Planer: Vom Modellzustand zur konkreten Einheit](#8-der-planer)
 9. [Die Service-Schicht: Orchestrierung & Zustandsmaschine](#9-die-service-schicht)
-10. [Die HTTP-API mit FastAPI](#10-die-http-api-mit-fastapi)
-11. [Sicherheit im Detail](#11-sicherheit-im-detail)
-12. [Tests: Wie man weiß, dass es funktioniert](#12-tests)
-13. [Frontend-Grundlagen: Vite, TypeScript, Preact](#13-frontend-grundlagen)
-14. [Offline-First: Outbox & lokaler Zustand](#14-offline-first)
-15. [Der Workout-Screen: State-Management in der Praxis](#15-der-workout-screen)
-16. [Design-System mit CSS & Diagramme ohne Bibliothek](#16-design-system--diagramme)
-17. [PWA: Manifest & Service Worker](#17-pwa-manifest--service-worker)
-18. [Docker & Deployment](#18-docker--deployment)
-19. [Debugging-Geschichten: Die echten Bugs](#19-debugging-geschichten)
-20. [Übungen zum Weiterbauen](#20-übungen)
-21. [Glossar](#21-glossar)
-22. [Weiterlernen](#22-weiterlernen)
+10. [Eine „API“ ohne Server: Router & Validierung](#10-eine-api-ohne-server)
+11. [Speichern im Browser: IndexedDB, Backups, Export](#11-speichern-im-browser)
+12. [Sicherheit in einer Local-first-App](#12-sicherheit)
+13. [Tests: Wie man weiß, dass es funktioniert](#13-tests)
+14. [Vom Server zu Local-first: Portieren mit Golden-Master-Test](#14-portieren-mit-golden-master)
+15. [Frontend-Grundlagen: Vite, TypeScript, Preact](#15-frontend-grundlagen)
+16. [Der Workout-Screen: State-Management in der Praxis](#16-der-workout-screen)
+17. [Design-System mit CSS & Diagramme ohne Bibliothek](#17-design-system--diagramme)
+18. [PWA: Manifest & Service Worker](#18-pwa-manifest--service-worker)
+19. [Veröffentlichen mit GitHub Pages & CI](#19-veröffentlichen)
+20. [Debugging-Geschichten: Die echten Bugs](#20-debugging-geschichten)
+21. [Übungen zum Weiterbauen](#21-übungen)
+22. [Glossar](#22-glossar)
+23. [Weiterlernen](#23-weiterlernen)
 
 ---
 
@@ -42,349 +49,318 @@ durcharbeitest, solltest du am Ende eine vergleichbare App selbst planen und bau
 
 ### 1.1 Was die App tun muss
 
-Bevor man eine Zeile Code schreibt, formuliert man **Anforderungen** – und zwar getrennt nach
+Bevor man eine Zeile Code schreibt, formuliert man **Anforderungen**, und zwar getrennt nach
 *funktional* (was sie tut) und *nicht-funktional* (wie gut sie es tut):
 
 | Funktional | Nicht-funktional |
 |---|---|
-| Trainings planen (Gym + Home) | Läuft auf einem Raspberry Pi 4 (wenig RAM/CPU) |
-| Sätze erfassen, Pausentimer | Erreichbar übers Handy trotz Mobilfunk-Router (kein offener Port) |
-| Plan passt sich an Leistung & Erholung an | Sicher (Gesundheitsdaten!) |
-| Benchmark alle 4–6 Wochen | Funktioniert offline (Gym-Keller) |
-| Daten exportierbar für Data Science | Gute UX auf dem Handy |
-| | Wartbar & testbar ("solide Basis") |
+| Trainings planen (Gym + Home) | Funktioniert offline (Gym-Keller) |
+| Sätze erfassen, Pausentimer | Gute UX auf dem Handy |
+| Plan passt sich an Leistung & Erholung an | Gesundheitsdaten: privat und sicher |
+| Benchmark alle 4–6 Wochen | Kein Datenverlust |
+| Daten exportierbar für Data Science | Wartbar & testbar („solide Basis“) |
+| | Möglichst kein Betriebsaufwand |
 
 Die nicht-funktionalen Anforderungen bestimmen die **Architektur** oft stärker als die
-funktionalen. „Läuft auf dem Pi" schließt z. B. eine schwere Datenbank wie PostgreSQL nicht
-aus, macht aber SQLite attraktiv. „Offline im Gym" erzwingt, dass das Handy Logik und Daten
-lokal halten kann.
+funktionalen. Die Zeile „Möglichst kein Betriebsaufwand“ hat hier am Ende den ganzen Server
+überflüssig gemacht.
 
 ### 1.2 Architektur
 
 ```
-┌──────────────────────────── Handy ────────────────────────────┐
-│  PWA (Preact + TypeScript)                                    │
-│   ├─ UI (Views, Komponenten)                                  │
-│   ├─ lokaler Zustand (localStorage): laufendes Workout        │
-│   ├─ Outbox: Schreibvorgänge, die noch zum Server müssen      │
-│   ├─ autoreg.ts: Gewichtsberechnung auch offline              │
-│   └─ Service Worker: App-Dateien offline verfügbar            │
-└──────────────────────────────┬────────────────────────────────┘
-                               │ HTTPS (JSON)
-                    Cloudflare Tunnel / Tailscale
-                               │
-┌──────────────────────── Raspberry Pi ─────────────────────────┐
-│  FastAPI (Python)                                             │
-│   ├─ api/routes.py      HTTP: Auth, Validierung, Transaktionen│
-│   ├─ services.py        Orchestrierung, Mesozyklus-Logik      │
-│   ├─ engine/*           reine Algorithmen (ohne DB, ohne HTTP)│
-│   └─ security.py        Passwörter, Sessions, Header          │
-│  SQLite (eine Datei, WAL-Modus)                               │
-└───────────────────────────────────────────────────────────────┘
+GitHub Pages ── liefert einmalig statische Dateien ──▶ Handy
+                                                        │
+┌──────────────────────────── Handy ────────────────────┴──────────┐
+│  PWA (Preact + TypeScript)                                       │
+│   ├─ views/*            UI (Heute, Workout, Plan, Fortschritt…)  │
+│   ├─ lib/api.ts         api("PUT", "/api/…")  ← wie früher fetch │
+│   │      │                                                       │
+│   │      ▼                                                       │
+│   ├─ core/router.ts     „API“: URL → Funktion, Validierung, TX   │
+│   ├─ core/services.ts   Orchestrierung, Mesozyklus-Logik         │
+│   ├─ core/strength.ts … reine Algorithmen (ohne DB)              │
+│   ├─ core/db.ts         SQLite (sql.js = SQLite als WebAssembly) │
+│   ├─ core/storage.ts    IndexedDB: speichert die DB-Datei        │
+│   └─ public/sw.js       Service Worker: App-Dateien offline      │
+└──────────────────────────────────────────────────────────────────┘
 ```
 
-Das wichtigste Prinzip dahinter heißt **Schichtentrennung** (*separation of concerns*):
+Das wichtigste Prinzip dahinter ist die **Schichtentrennung** (*separation of concerns*):
 
-- **engine/** weiß nichts von HTTP oder Datenbank. Sie bekommt Zahlen und gibt Zahlen zurück.
-  → Leicht zu testen, leicht zu verstehen, leicht auszutauschen.
-- **services.py** weiß, wie Daten gespeichert sind, und ruft die Engine auf.
-- **routes.py** weiß, wie HTTP funktioniert (Cookies, Statuscodes), und ruft Services auf.
+- **Engine** (`strength.ts`, `adaptation.ts`, `planner.ts`, `catalog.ts`) weiß nichts von
+  Datenbank oder UI. Sie bekommt Zahlen und gibt Zahlen zurück. Dadurch ist sie leicht zu
+  testen, leicht zu verstehen und leicht auszutauschen.
+- **services.ts** weiß, wie die Daten gespeichert sind, und ruft die Engine auf.
+- **router.ts** bildet „Requests“ (Methode + Pfad + JSON) auf Services ab, prüft Eingaben und
+  klammert alles in Transaktionen.
+- **Views** kennen nur `api(...)`.
 
-Wenn du später eine Formel änderst, fasst du nur `engine/` an. Wenn du von SQLite auf
-PostgreSQL wechseln willst, betrifft es vor allem `services.py` und `db.py`.
+Diese Trennung hat sich beim Umbau ausgezahlt: Die Views mussten kaum geändert werden, weil
+sie weiter `api("PUT", "/api/...")` aufrufen. Nur antwortet darauf jetzt `router.ts` statt
+eines Servers.
 
-### 1.3 Lebenszyklus eines Requests
+### 1.3 Lebenszyklus einer Eingabe
 
 Was passiert, wenn du im Gym auf ✓ für einen Satz tippst?
 
-1. `Workout.tsx` → `logSet()` speichert den Satz **sofort lokal** und berechnet die nächsten
-   Gewichte (`autoreg.ts`).
-2. `enqueue("PUT", "/api/workouts/<id>/sets/<uuid>", …)` legt den Request in die **Outbox**.
-3. `flush()` versucht, die Outbox abzuarbeiten (wenn online).
-4. Der Request kommt (über Tunnel) bei **uvicorn** an, dem ASGI-Server.
-5. `SecurityMiddleware` prüft den CSRF-Header und setzt Sicherheits-Header.
-6. FastAPI ruft `put_set()` in `routes.py` auf. Vorher laufen die **Dependencies**:
-   `get_conn` (DB-Verbindung), `current_user` (Cookie → Benutzer).
-7. **Pydantic** validiert den JSON-Body gegen `SetIn` (Typen, Wertebereiche).
-8. In einer **Transaktion** ruft die Route `services.upsert_set()` auf.
-9. Antwort `200 {"ok": true}` → die Outbox entfernt den Eintrag.
-
-Wenn Schritt 3 scheitert (kein Netz), bleibt der Eintrag in der Outbox und wird später
-gesendet. Der Nutzer merkt davon nichts außer einem kleinen „wird synchronisiert"-Hinweis.
+1. `Workout.tsx` → `logSet()` speichert den Satz sofort im lokalen Workout-Zustand
+   (`localStorage`) und berechnet die nächsten Gewichte (`nextLoad` aus `strength.ts`).
+2. `enqueue("PUT", "/api/workouts/<id>/sets/<uuid>", …)` ruft `api()` auf.
+3. `api()` wartet, bis die Datenbank geladen ist (`ready()`), und ruft `router.handle()` auf.
+4. Der Router findet die passende Route und **validiert** den Body gegen das Schema `SetIn`.
+5. In einer **SQLite-Transaktion** läuft `services.upsertSet()`.
+6. Danach wird die ganze Datenbankdatei (`db.export()`) in **IndexedDB** gespeichert.
+7. Fertig, typischerweise in wenigen Millisekunden und ohne Netz.
 
 ---
 
 ## 2. Technologie-Entscheidungen und Alternativen
 
-Gute Entwickler können **begründen**, warum sie ein Werkzeug wählen. Hier die Entscheidungen:
+Gute Entwickler können **begründen**, warum sie ein Werkzeug wählen.
 
-### Backend: Python + FastAPI
+### Server oder kein Server?
 
-- **Warum Python?** Du willst Data Science machen – Python ist dort Standard (pandas, numpy,
-  scikit-learn). Algorithmen und Analyse sprechen dieselbe Sprache.
-- **Warum FastAPI?** Moderne, schlanke Web-Bibliothek. Stärken: Validierung über Pydantic
-  (Typ-Annotationen werden zu Prüfregeln), Dependency Injection, sehr gute Doku.
-- **Alternativen:** *Flask* (noch schlanker, aber Validierung selbst bauen), *Django* (viel
-  eingebaut: Admin, ORM, Auth – für eine Ein-Personen-App eher zu groß), *Node/Express*
-  (eine Sprache für Front- und Backend, aber schwächer für Data Science).
+| | Client-Server (Branch `server-version`) | Local-first (jetzt) |
+|---|---|---|
+| Betrieb | Pi, Docker, Tunnel, Updates, Backups-Cronjob | nichts (statische Dateien) |
+| Offline | nur mit Outbox-Warteschlange | immer, von Natur aus |
+| Mehrere Geräte | ja | nein (Backup/Import zum Wechseln) |
+| Sicherheit | Login, Sessions, CSRF, Brute-Force-Schutz … | Daten verlassen das Gerät nie |
+| Datenverlust-Risiko | Pi-Ausfall, SD-Karte | Handy-Verlust → **Backups nötig** |
 
-### Datenbank: SQLite
+Für **eine Person auf einem Gerät** gewinnt Local-first klar. Bräuchte man Handy *und* PC
+gleichzeitig oder mehrere Nutzer, wäre ein Server (oder eine Sync-Lösung) wieder sinnvoll.
 
-- **Warum?** Eine Datei, kein Server-Prozess, ~0 RAM-Overhead, Backup = Datei kopieren
-  (richtig gemacht, siehe Kap. 18). Für einen Nutzer mit ein paar Requests pro Minute mehr als
-  ausreichend – SQLite schafft tausende Schreibvorgänge pro Sekunde.
-- **Wann nicht?** Viele gleichzeitige Schreiber auf mehreren Servern → PostgreSQL.
-- **Kein ORM:** Wir schreiben SQL direkt (`sqlite3` aus der Standardbibliothek). Bei ~15
-  Tabellen ist SQL lesbarer als eine Abstraktion, und du lernst SQL – das brauchst du für Data
-  Science sowieso. Alternative: SQLAlchemy/SQLModel.
+> **Merksatz:** Die beste Komponente ist die, die man nicht braucht. Jeder Server ist
+> Wartungsaufwand und Angriffsfläche.
+
+### Logik: Python-Prototyp, TypeScript-Produkt
+
+Die Algorithmen wurden zuerst in **Python** geschrieben: schnell zu prototypen und nah an der
+Data-Science-Welt (pandas, numpy). Weil jetzt alles im Browser laufen muss, wurden sie nach
+**TypeScript** portiert. Wie man sicherstellt, dass dabei nichts schiefgeht, zeigt Kapitel 14.
+Für Analysen bleibt Python das Werkzeug der Wahl (`analysis/example_analysis.py` liest die
+exportierte Datenbank).
+
+### Datenbank: SQLite – auch im Browser
+
+- **SQLite** ist eine vollständige SQL-Datenbank in einer einzigen Datei.
+- **sql.js** ist SQLite, mit *Emscripten* nach **WebAssembly** kompiliert. Es läuft im
+  Browser fast so schnell wie nativ.
+- Der Vorteil gegenüber der browser-eigenen IndexedDB als Datenbank: echtes SQL (JOINs,
+  GROUP BY …), dasselbe Schema wie vorher, und ein Backup ist eine **normale `.sqlite`-Datei**,
+  die pandas direkt lesen kann.
+- **Nachteil:** sql.js hält die Datenbank im Arbeitsspeicher. Gespeichert wird, indem man
+  die ganze Datei exportiert und in IndexedDB ablegt. Bei wenigen MB (Jahre an Trainingsdaten)
+  ist das unproblematisch. Bei hunderten MB würde man **wa-sqlite mit OPFS** (Origin Private
+  File System) nehmen, das direkt auf Dateiblöcke schreibt.
+- **Kein ORM:** SQL wird direkt geschrieben. Bei ~10 Tabellen ist das lesbarer als eine
+  Abstraktion, und SQL brauchst du für Data Science sowieso.
 
 ### Frontend: Preact + TypeScript + Vite
 
 - **Preact** ist eine 4-KB-Variante von React mit (fast) derselben API. Was du hier lernst,
-  funktioniert 1:1 in React. Kleines Bundle = schneller Start auf dem Handy.
-- **TypeScript** findet Fehler, bevor der Code läuft (z. B. `workout.prescriptoin` – Tippfehler).
+  funktioniert 1:1 in React.
+- **TypeScript** findet Fehler, bevor der Code läuft.
 - **Vite** ist das Build-Werkzeug: Dev-Server mit sofortigem Neuladen, Produktions-Build mit
   minimierten, gehashten Dateien.
-- **Keine UI-Bibliothek, keine Chart-Bibliothek:** Weniger Abhängigkeiten = weniger
-  Angriffsfläche, kleineres Bundle, und die strenge Content-Security-Policy (Kap. 11) bleibt
-  einfach. Kostet etwas mehr eigenen Code (Kap. 16).
+- **Keine UI- und keine Chart-Bibliothek:** weniger Abhängigkeiten heißt weniger
+  Angriffsfläche und ein kleineres Bundle. Außerdem bleibt die strenge Content-Security-Policy
+  einfach. Laufzeit-Abhängigkeiten gibt es genau zwei: `preact` und `sql.js`.
 
-### Auth: Server-Sessions statt JWT
+### Hosting: GitHub Pages
 
-Häufig sieht man JWTs (signierte Tokens). Wir nutzen ein **zufälliges Token im Cookie, dessen
-Hash in der DB steht**. Vorteil: Man kann Sessions sofort **widerrufen** („überall
-abmelden"), was bei JWT nur mit Zusatzaufwand geht. Für eine App mit einem Server ist das die
-einfachere *und* sicherere Wahl.
+Kostenlos, HTTPS inklusive, Deployment per GitHub Actions bei jedem Push. HTTPS ist nötig, weil
+Browser Service Worker, Installation und dauerhaften Speicher nur über HTTPS erlauben.
 
-### Merksatz
-
-> Wähle die **langweiligste** Technologie, die die Anforderungen erfüllt. Spannende Technik
-> kostet Lernzeit und Fehlersuche, die du lieber in deine eigentliche Idee steckst.
+> **Merksatz:** Wähle die **langweiligste** Technologie, die die Anforderungen erfüllt.
 
 ---
 
 ## 3. Arbeitsumgebung einrichten
 
-### 3.1 Werkzeuge
-
 | Werkzeug | Wozu | Installation |
 |---|---|---|
 | Git | Versionsverwaltung | git-scm.com |
-| Python ≥ 3.12 | Backend | python.org (Windows: „Add to PATH" anhaken) |
-| Node.js 22 | Frontend-Build | nodejs.org (LTS) |
-| VS Code | Editor | code.visualstudio.com, Erweiterungen: Python, Pylance, ESLint, SQLite Viewer |
-| Docker Desktop | Container | docker.com |
-
-### 3.2 Backend lokal starten (ohne Docker)
+| Node.js 22 (LTS) | Build, Tests | nodejs.org |
+| VS Code | Editor | code.visualstudio.com, Erweiterungen: ESLint, SQLite Viewer |
+| Python ≥ 3.12 (optional) | Datenanalyse, Referenzszenario | python.org |
 
 ```bash
-cd backend
-python -m venv .venv
+git clone https://github.com/Todeswolf/MyFitnessPal.git
+cd MyFitnessPal/frontend
+npm install        # installiert exakt die Versionen aus package-lock.json
+npm run dev        # http://localhost:5173
+npm test           # alle Tests
 ```
 
-Eine **virtuelle Umgebung** (`venv`) ist ein eigener Ordner mit Python-Paketen nur für dieses
-Projekt. So kollidieren keine Versionen verschiedener Projekte. Aktivieren:
-
-```bash
-# Windows (PowerShell)
-.venv\Scripts\Activate.ps1
-# macOS/Linux
-source .venv/bin/activate
-```
-
-```bash
-pip install -r requirements-dev.txt
-pytest
-```
-
-Server starten (Windows PowerShell setzt Umgebungsvariablen mit `$env:`):
-
-```powershell
-$env:MFP_COOKIE_SECURE="0"; $env:MFP_SETUP_TOKEN="dev-token-123"
-python -m uvicorn app.main:app_factory --factory --reload
-```
-
-`--reload` startet den Server bei jeder Code-Änderung neu.
-
-### 3.3 Frontend lokal starten
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Öffne http://localhost:5173. Der Vite-Dev-Server leitet `/api/*` an `localhost:8000` weiter
-(siehe `vite.config.ts` → `server.proxy`). So laufen Front- und Backend getrennt, aber der
-Browser sieht nur einen „Origin" – wichtig für Cookies und CSRF-Schutz.
+`npm run dev` startet den **Vite-Dev-Server**: Änderungen am Code erscheinen sofort im Browser,
+ohne Neuladen (*Hot Module Replacement*). Öffne die Browser-Entwicklertools (F12) →
+**Application → IndexedDB → myfintesspal**: Dort siehst du die gespeicherte Datenbankdatei.
 
 ---
 
 ## 4. Repo-Struktur
 
 ```
-myfintesspal/
-├── backend/
-│   ├── app/
-│   │   ├── main.py            ASGI-App bauen, statische Dateien ausliefern
-│   │   ├── config.py          Einstellungen aus Umgebungsvariablen
-│   │   ├── db.py              SQLite-Verbindung, Migrationen, Transaktionen
-│   │   ├── security.py        Passwort-Hashing, Sessions, Middleware
-│   │   ├── services.py        Anwendungslogik (DB + Engine)
-│   │   ├── api/
-│   │   │   ├── routes.py      HTTP-Endpunkte
-│   │   │   └── schemas.py     Pydantic-Modelle (Validierung)
-│   │   ├── engine/
-│   │   │   ├── catalog.py     Übungen, Slots, Leitern
-│   │   │   ├── strength.py    e1RM, Kalman, Autoregulation, Leitern
-│   │   │   ├── adaptation.py  Readiness, Gewichtstrend, Mesozyklus-Regeln
-│   │   │   └── planner.py     Modellzustand → konkrete Einheit
-│   │   └── migrations/001_init.sql
-│   ├── tests/                 pytest
-│   └── requirements*.txt      gepinnte Abhängigkeiten
+MyFitnessPal/
 ├── frontend/
-│   ├── src/
-│   │   ├── main.tsx           Einstieg, Service Worker registrieren
-│   │   ├── App.tsx            Routing, Auth-Gate, Tab-Leiste
-│   │   ├── styles.css         Design-System
-│   │   ├── lib/               api.ts, store.ts, autoreg.ts, types.ts
-│   │   ├── components/ui.tsx  Buttons, Stepper, Sheet, LineChart …
-│   │   └── views/             Today, Workout, Plan, Progress, Settings …
-│   └── public/                sw.js, manifest, Icons
-├── deploy/                    Backup/Restore, systemd-Timer
-├── docs/                      Doku (dieses Tutorial u. a.)
-├── analysis/                  Beispiel-Datenanalyse
-├── Dockerfile, docker-compose*.yml
-└── .github/workflows/ci.yml   automatische Tests bei jedem Push
+│   ├── index.html              Einstiegsseite
+│   ├── vite.config.ts          Build-Konfiguration (+ Content-Security-Policy)
+│   ├── public/                 sw.js (Service Worker), manifest, Icons
+│   ├── e2e/smoke.mjs           Browser-Test mit Playwright
+│   └── src/
+│       ├── main.tsx            Einstieg, Service Worker registrieren
+│       ├── App.tsx             Routing, Start, Onboarding-Gate, Tab-Leiste
+│       ├── styles.css          Design-System
+│       ├── core/               ← die „Backend“-Logik, läuft im Browser
+│       │   ├── catalog.ts      Übungen, Slots, Leitern
+│       │   ├── strength.ts     e1RM, Kalman, Autoregulation, Leitern
+│       │   ├── adaptation.ts   Readiness, Gewichtstrend, Blockregeln
+│       │   ├── planner.ts      Modellzustand → konkrete Einheit
+│       │   ├── services.ts     Anwendungslogik (DB + Engine)
+│       │   ├── router.ts       „API“: Pfade, Validierung, Transaktionen
+│       │   ├── validate.ts     Eingabe-Schemas
+│       │   ├── db.ts           sql.js-Wrapper, Migrationen
+│       │   ├── storage.ts      IndexedDB, dauerhafter Speicher, Tab-Sperre
+│       │   ├── exporter.ts     CSV + ZIP
+│       │   ├── num.ts, dates.ts  Hilfsfunktionen (Rundung, Datum)
+│       │   ├── migrations/     001_init.sql, 002_local.sql
+│       │   ├── fixtures/       Referenzdaten für Tests
+│       │   └── *.test.ts       Tests (Vitest)
+│       ├── lib/                api.ts (Start, Speichern, Backup), store.ts, types.ts
+│       ├── components/ui.tsx   Buttons, Stepper, Sheet, LineChart …
+│       └── views/              Today, Workout, Plan, Progress, Settings, Onboarding
+├── analysis/                   Beispiel-Datenanalyse (Python/pandas)
+├── tools/                      Erzeugung des Referenzszenarios
+├── docs/                       Doku (dieses Tutorial u. a.)
+└── .github/workflows/          CI (Tests) und Deploy (GitHub Pages)
 ```
 
 ---
 
-## 5. Backend-Grundlagen: Konfiguration & Datenbank
+## 5. SQLite im Browser
 
-### 5.1 Konfiguration: `config.py`
+Datei: `frontend/src/core/db.ts`.
 
-```python
-@dataclass(frozen=True)
-class Settings:
-    data_dir: Path
-    cookie_secure: bool
-    setup_token: str | None
-    ...
+### 5.1 Ein dünner Wrapper
 
-def load_settings() -> Settings:
-    return Settings(
-        data_dir=Path(os.environ.get("MFP_DATA_DIR", base / "data")),
-        cookie_secure=_bool("MFP_COOKIE_SECURE", True),
-        ...
-    )
+```ts
+export class DB {
+  all<T = Row>(sql: string, params: Params = []): T[] {
+    const st = this.raw.prepare(sql);
+    try {
+      st.bind(params);
+      const out: T[] = [];
+      while (st.step()) out.push(st.getAsObject() as T);
+      return out;
+    } finally {
+      st.free();
+    }
+  }
+  ...
+}
 ```
 
-**Konzept: 12-Factor-App.** Konfiguration gehört in **Umgebungsvariablen**, nicht in den Code.
-Derselbe Code läuft so lokal (ohne HTTPS) und auf dem Pi (mit HTTPS) – nur die Variablen
-unterscheiden sich. Geheimnisse (Tunnel-Token) landen nie im Git, sondern in `.env`
-(steht in `.gitignore`).
+sql.js hat eine etwas umständliche API (`prepare`, `bind`, `step`, `free`). Der Wrapper macht
+daraus drei bequeme Methoden: `all` (alle Zeilen als Objekte), `get` (erste Zeile) und `run`
+(schreiben, gibt die Anzahl geänderter Zeilen zurück).
 
-**`frozen=True`** macht das Objekt unveränderlich – niemand kann versehentlich mitten im
-Betrieb `settings.cookie_secure = False` setzen.
+**`try/finally` mit `st.free()`** ist wichtig: Ein Statement belegt Speicher im WebAssembly-
+Heap, den JavaScripts Garbage Collector *nicht* aufräumt. Wer `free()` vergisst, hat ein
+Speicherleck.
 
-**Sichere Defaults:** `cookie_secure` ist standardmäßig `True`. Wer es vergisst, bekommt die
-sichere Variante. Man muss Unsicherheit *aktiv* einschalten.
+### 5.2 Transaktionen
 
-### 5.2 Datenbankverbindung: `db.py`
-
-```python
-def connect(path: Path) -> sqlite3.Connection:
-    conn = sqlite3.connect(path, timeout=10, isolation_level=None, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA journal_mode = WAL")
-    conn.execute("PRAGMA synchronous = NORMAL")
-    conn.execute("PRAGMA busy_timeout = 5000")
-    return conn
+```ts
+tx<T>(fn: () => T): T {
+  this.raw.run("BEGIN IMMEDIATE");
+  try {
+    const out = fn();
+    this.raw.run("COMMIT");
+    return out;
+  } catch (e) {
+    this.raw.run("ROLLBACK");
+    throw e;
+  }
+}
 ```
 
-Zeile für Zeile:
+Eine **Transaktion** bündelt mehrere Schreibvorgänge zu einem „Alles oder nichts“. Beispiel
+`finishWorkout`: Es aktualisiert Modellzustände und schreibt Historie, Benchmarks und den
+Workout-Status. Wirft etwas in der Mitte einen Fehler, darf nicht die Hälfte gespeichert sein.
+Der Test `"a failed request changes nothing"` prüft genau das.
 
-- `row_factory = sqlite3.Row` → Zeilen lassen sich wie Dicts lesen: `row["username"]` statt `row[1]`.
-- `foreign_keys = ON` → SQLite prüft Fremdschlüssel **nur**, wenn man es einschaltet (historische Eigenheit!).
-- `journal_mode = WAL` (*Write-Ahead Logging*) → Lesen und Schreiben blockieren sich nicht
-  gegenseitig; robuster bei Stromausfall.
-- `synchronous = NORMAL` → mit WAL sicher und schont die SD-Karte (weniger `fsync`).
-- `busy_timeout` → wenn die DB kurz gesperrt ist, 5 s warten statt sofort Fehler.
-- `isolation_level=None` → Python startet *keine* automatischen Transaktionen; wir steuern sie
-  selbst (siehe unten). Das ist expliziter und vermeidet Überraschungen.
-- `check_same_thread=False` → siehe [Bug #1 in Kapitel 19](#bug-1-sqlite-und-threads).
-
-### 5.3 Transaktionen
-
-```python
-@contextmanager
-def transaction(conn):
-    conn.execute("BEGIN IMMEDIATE")
-    try:
-        yield conn
-        conn.execute("COMMIT")
-    except Exception:
-        conn.execute("ROLLBACK")
-        raise
-```
-
-Eine **Transaktion** bündelt mehrere Schreibvorgänge zu einem „Alles oder nichts". Beispiel
-`finish_workout`: Es aktualisiert Modellzustände, schreibt Historie, Benchmarks und den Workout-
-Status. Stürzt etwas in der Mitte ab, darf nicht die Hälfte gespeichert sein.
-
-`@contextmanager` macht aus der Funktion etwas, das man mit `with` benutzt:
-
-```python
-with db.transaction(conn):
-    ...   # alles hier ist atomar
-```
-
-`BEGIN IMMEDIATE` holt sich sofort die Schreibsperre – verhindert, dass zwei Transaktionen
-erst lesen und dann beide schreiben wollen (*Deadlock-artige* Situation in SQLite).
-
-### 5.4 Migrationen
+### 5.3 Migrationen
 
 Die Datenbankstruktur ändert sich im Laufe eines Projekts. **Migrationen** sind nummerierte
-SQL-Dateien (`001_init.sql`, später `002_add_xyz.sql`), die genau einmal ausgeführt werden.
-Welche Version die DB hat, speichert SQLite praktischerweise in `PRAGMA user_version`:
+SQL-Dateien, die genau einmal ausgeführt werden. Welche Version die Datenbank hat, merkt sich
+SQLite in `PRAGMA user_version`:
 
-```python
-current = conn.execute("PRAGMA user_version").fetchone()[0]
-for f in sorted(MIGRATIONS_DIR.glob("[0-9][0-9][0-9]_*.sql")):
-    version = int(f.name[:3])
-    if version <= current:
-        continue
-    conn.execute("BEGIN")
-    for stmt in _split_sql(f.read_text()):
-        conn.execute(stmt)
-    conn.execute(f"PRAGMA user_version = {version}")
-    conn.execute("COMMIT")
+```ts
+export function migrate(db: DB): number {
+  let current = Number(db.scalar("PRAGMA user_version"));
+  if (current > SCHEMA_VERSION) throw new Error("Diese Datenbank stammt aus einer neueren App-Version.");
+  for (const [version, sql] of MIGRATIONS) {
+    if (version <= current) continue;
+    db.tx(() => {
+      for (const stmt of splitSql(sql)) db.run(stmt);
+      db.run(`PRAGMA user_version = ${version}`);
+    });
+    current = version;
+  }
+  return current;
+}
 ```
 
-**Warum nicht `executescript()`?** Das wäre einfacher, aber `executescript` führt vorher
-implizit ein `COMMIT` aus – die Migration wäre nicht mehr atomar. Eine halb angewendete
-Migration ist einer der unangenehmsten Fehler überhaupt.
+- `001_init.sql` ist das Schema der Server-Version, **unverändert**.
+- `002_local.sql` löscht die Login-Tabellen, die lokal nicht mehr gebraucht werden.
 
-**Regel:** Eine einmal ausgelieferte Migration ändert man nie wieder. Neue Änderung → neue Datei.
+Dadurch kann man ein Backup der alten Server-Version einspielen: Es hat Version 1 und wird beim
+Öffnen automatisch auf Version 2 migriert (Test: `imports an export of the former server`).
+
+**Regeln:**
+- Eine veröffentlichte Migration ändert man nie wieder. Neue Änderung heißt neue Datei.
+- Jede Migration ist eine Transaktion. Eine halb angewendete Migration ist einer der
+  unangenehmsten Fehler überhaupt.
+- Eine Datenbank aus einer *neueren* Version wird abgelehnt, statt sie zu beschädigen.
+
+Die SQL-Dateien werden mit `import m001 from "./migrations/001_init.sql?raw"` eingebunden.
+Das `?raw` ist ein Vite-Feature: Es importiert den Dateiinhalt als String.
+
+### 5.4 Öffnen = prüfen
+
+```ts
+export function openDatabase(SQL, bytes?) {
+  const db = new DB(new SQL.Database(bytes ?? undefined));
+  const ok = db.scalar("PRAGMA quick_check");
+  if (ok !== "ok") throw new Error("Datenbank ist beschädigt: " + ok);
+  migrate(db);
+  // genau ein lokaler Nutzer (id 1) …
+}
+```
+
+Dieselbe Funktion öffnet die gespeicherte Datenbank beim Start *und* prüft importierte Backups.
+**Eine Funktion für beide Wege** heißt: Es gibt keine Abkürzung, auf der eine Prüfung fehlt.
 
 ### Selbst ausprobieren
 
-1. Starte das Backend, öffne `backend/data/myfintesspal.sqlite3` mit „SQLite Viewer" in VS Code.
-2. Führe `PRAGMA user_version;` aus. Was kommt heraus?
+1. Mach in der App einen Check-in. Exportiere unter Profil ein Backup.
+2. Öffne die Datei mit „SQLite Viewer“ in VS Code oder mit `python -c "import sqlite3; ..."`.
+3. Führe `PRAGMA user_version;` und `SELECT * FROM readiness;` aus.
 
 ---
 
 ## 6. Datenmodell
 
-Datei: `backend/app/migrations/001_init.sql`.
+Datei: `frontend/src/core/migrations/001_init.sql`.
 
-### 6.1 Prinzip: „tidy data"
+### 6.1 Prinzip: „tidy data“
 
-Für Analysen ist das **Long-Format** ideal: eine Zeile = eine Beobachtung. Statt einer Tabelle
-`workouts` mit Spalten `satz1_gewicht, satz2_gewicht, …` gibt es eine Tabelle `sets`, in der
-jeder Satz eine Zeile ist. Das lässt sich direkt mit pandas gruppieren, filtern, plotten.
+Für Analysen ist das **Long-Format** ideal: Eine Zeile ist eine Beobachtung. Statt einer
+Tabelle `workouts` mit Spalten `satz1_gewicht, satz2_gewicht, …` gibt es eine Tabelle `sets`,
+in der jeder Satz eine eigene Zeile ist. Das lässt sich direkt mit pandas gruppieren, filtern
+und plotten.
 
 ### 6.2 Soll neben Ist
 
@@ -402,118 +378,121 @@ CREATE TABLE sets (
 );
 ```
 
-Damit kann man später nicht nur sich selbst, sondern **den Algorithmus** bewerten: Wie oft
-lag die Vorgabe daneben? Systematisch zu leicht? Das ist der Unterschied zwischen „Daten
-sammeln" und „Daten sammeln, mit denen man etwas lernen kann".
+Damit kann man später nicht nur sich selbst bewerten, sondern auch **den Algorithmus**: Wie
+oft lag die Vorgabe daneben? War sie systematisch zu leicht? Das ist der Unterschied zwischen
+„Daten sammeln“ und „Daten sammeln, mit denen man etwas lernen kann“.
 
 Aus demselben Grund speichert `workouts.prescription_json` die **komplette** Vorgabe der
-Einheit, auch wenn man sie aus dem Modellzustand neu berechnen könnte – denn der Modellzustand
-ändert sich, die damalige Vorgabe nicht mehr.
+Einheit. Man könnte sie zwar aus dem Modellzustand neu berechnen, aber der Modellzustand
+ändert sich, die damalige Vorgabe nicht.
 
 ### 6.3 Aktueller Zustand vs. Historie
 
 ```sql
 CREATE TABLE model_state (      -- genau eine Zeile pro Schlüssel: "wie ist es JETZT?"
-    user_id, key, value, variance, level, ref, updated_at,
-    PRIMARY KEY (user_id, key)
+    user_id, key, value, variance, level, ref, updated_at, PRIMARY KEY (user_id, key)
 );
 CREATE TABLE state_history (    -- jede Änderung als neue Zeile: "wie war es WANN?"
     id, user_id, key, date, value, variance, observation, bodyweight_kg, source, workout_id
 );
 ```
 
-Dieses Muster (Snapshot + Event-Log) siehst du in vielen Systemen. `model_state` ist schnell
-abzufragen, `state_history` liefert die Kurven im Fortschritts-Screen und die Daten für Analysen.
+Dieses Muster (Snapshot + Event-Log) siehst du in vielen Systemen. `model_state` lässt sich
+schnell abfragen. `state_history` liefert die Kurven im Fortschritts-Screen und die Daten für
+Analysen.
 
 ### 6.4 Weitere Designentscheidungen
 
-- **`workouts.id` und `sets.id` sind UUIDs, vom Client erzeugt.** Das Handy kann offline einen
-  Satz anlegen und ihm schon eine eindeutige ID geben. Schickt es denselben Request zweimal
-  (Netz wackelt), überschreibt der zweite den ersten statt einen Duplikat-Satz zu erzeugen.
-  Das nennt man **Idempotenz** – zentral für Offline-Apps.
+- **`workouts.id` und `sets.id` sind UUIDs** (`crypto.randomUUID()`). Ein zweites Speichern
+  desselben Satzes überschreibt den alten Eintrag, statt ein Duplikat anzulegen. Das nennt man
+  **Idempotenz**.
 - **`UNIQUE (user_id, date)` bei `readiness` und `body_metrics`**: höchstens ein Eintrag pro
-  Tag; Upsert via `INSERT … ON CONFLICT DO UPDATE`.
-- **`CHECK (status IN (...))`**: Die DB selbst verhindert ungültige Werte – zweite
-  Verteidigungslinie nach der Validierung im Code.
-- **Indizes** (`CREATE INDEX idx_sets_workout ON sets(workout_id)`) für häufige Abfragen.
-- **`ON DELETE CASCADE`**: Löscht man einen Nutzer, verschwinden seine Daten mit.
+  Tag; gespeichert per Upsert mit `INSERT … ON CONFLICT DO UPDATE`.
+- **`CHECK (status IN (...))`**: Die Datenbank selbst verhindert ungültige Werte. Das ist die
+  zweite Verteidigungslinie nach der Validierung.
+- **Indizes** für häufige Abfragen, **`ON DELETE CASCADE`** für saubere Löschung.
+- Die Spalte `user_id` gibt es noch, obwohl es nur einen Nutzer gibt. So bleibt das Schema
+  kompatibel mit der Server-Version und allen Analyse-Skripten.
 
 ### Selbst ausprobieren
 
-Schreibe eine SQL-Abfrage: „Durchschnittliche Abweichung Ist-Wdh. minus Soll-Wdh. pro Übung".
-(Lösung steht in `analysis/example_analysis.py`, Abschnitt 2.)
+Schreibe eine SQL-Abfrage: „Durchschnittliche Abweichung Ist-Wdh. minus Soll-Wdh. pro Übung“.
+(Die Lösung steht in `analysis/example_analysis.py`, Abschnitt 2.)
 
 ---
 
 ## 7. Die Trainings-Engine
 
-Ordner `backend/app/engine/`. Alle Funktionen sind **rein** (*pure*): gleiche Eingabe →
-gleiche Ausgabe, keine Seiteneffekte (keine DB, keine Uhrzeit, kein Zufall). Das macht sie
-trivial testbar und leicht zu durchdenken.
+Dateien: `strength.ts`, `adaptation.ts`, `catalog.ts`. Alle Funktionen sind **rein** (*pure*):
+Gleiche Eingabe ergibt gleiche Ausgabe, ohne Seiteneffekte (keine Datenbank, keine Uhrzeit,
+kein Zufall). Das macht sie trivial testbar und leicht zu durchdenken.
 
 ### 7.1 Kraft schätzen: Epley-Formel
 
-Niemand soll jede Woche sein 1-Wiederholungs-Maximum (1RM) testen – das ist riskant und
-anstrengend. Stattdessen **schätzen** wir es aus normalen Sätzen. Die Epley-Formel:
+Niemand soll jede Woche sein 1-Wiederholungs-Maximum (1RM) testen, das wäre riskant und
+anstrengend. Stattdessen **schätzen** wir es aus normalen Sätzen. Die Epley-Formel lautet:
 
 ```
 e1RM = Gewicht × (1 + Wiederholungen / 30)
 ```
 
-Wir erweitern sie um die Reserve (RIR = *reps in reserve*): Wer 8 Wdh. schafft und noch 2 im
-Tank hätte, hätte 10 bis zum Versagen geschafft:
+Erweitert um die Reserve (RIR = *reps in reserve*): Wer 8 Wiederholungen schafft und noch 2 im
+Tank hätte, hätte 10 bis zum Versagen geschafft.
 
-```python
-def epley_1rm(load, reps, rir=0.0):
-    rtf = max(1.0, reps + max(0.0, rir))     # reps to failure
-    if rtf <= 1.0:
-        return load
-    return load * (1.0 + min(rtf, MAX_RTF) / 30.0)
+```ts
+export function epley1rm(load: number, reps: number, rir = 0): number {
+  const rtf = Math.max(1, reps + Math.max(0, rir));      // reps to failure
+  if (rtf <= 1) return load;
+  return load * (1 + Math.min(rtf, MAX_RTF) / 30);
+}
+
+export function loadFor(e1rm: number, reps: number, rir: number): number {
+  const rtf = Math.max(1, reps + rir);
+  if (rtf <= 1) return e1rm;
+  return e1rm / (1 + rtf / 30);                          // die Umkehrung
+}
 ```
 
-Und umgekehrt: Welches Gewicht für 6 Wdh. mit 2 in Reserve?
-
-```python
-def load_for(e1rm, reps, rir):
-    return e1rm / (1.0 + (reps + rir) / 30.0)
-```
-
-**Beispiel:** 80 kg × 8 Wdh. @ RIR 2 → e1RM = 80 × (1 + 10/30) = **106,7 kg**.
-Für 6 Wdh. @ RIR 2: 106,7 / (1 + 8/30) = **84,2 kg**.
+**Beispiel:**
+- 80 kg × 8 Wiederholungen @ RIR 2 → e1RM = 80 × (1 + 10/30) = **106,7 kg**.
+- Für 6 Wiederholungen @ RIR 2 → 106,7 / (1 + 8/30) = **84,2 kg**.
 
 ### 7.2 Messungen sind verrauscht → Kalman-Filter
 
 Problem: Jede Einheit liefert einen etwas anderen e1RM (Tagesform, Schätzfehler beim RIR).
-Würde man einfach den letzten Wert nehmen, springt das Gewicht wild. Würde man den
-Durchschnitt aller Werte nehmen, reagiert es zu träge auf echten Fortschritt.
+- Nimmt man einfach den letzten Wert, springt das Gewicht wild.
+- Nimmt man den Durchschnitt aller Werte, reagiert es zu träge auf echten Fortschritt.
 
 Der **Kalman-Filter** löst das elegant. Er hält zwei Zahlen pro Übung:
-- `mean` – die beste Schätzung,
-- `var` – wie *unsicher* wir sind (Varianz = Standardabweichung²).
+- `mean`: die beste Schätzung,
+- `var`: wie *unsicher* wir sind (Varianz = Standardabweichung²).
 
-Zwei Schritte:
+Er arbeitet in zwei Schritten.
 
-**(1) Vorhersage** – Zeit vergeht, man wird unsicherer (Fortschritt oder Abbau möglich):
+**(1) Vorhersage:** Zeit vergeht, also wird man unsicherer (Fortschritt oder Abbau möglich).
 
-```python
-def predict(est, days):
-    q = (PROCESS_REL_SD * est.mean) ** 2 * days      # PROCESS_REL_SD = 0.01
-    return Estimate(est.mean, est.var + q)
+```ts
+export function predict(est: Estimate, days: number): Estimate {
+  const q = (PROCESS_REL_SD * est.mean) ** 2 * Math.max(0, days);   // PROCESS_REL_SD = 0.01
+  return { mean: est.mean, var: est.var + q };
+}
 ```
 
-**(2) Update** – eine neue Messung `z` mit eigenem Rauschen `r` kommt herein:
+**(2) Update:** Eine neue Messung `z` mit eigenem Rauschen `r` kommt herein.
 
-```python
-def update(est, z, rel_sd):
-    r = (rel_sd * z) ** 2
-    k = est.var / (est.var + r)          # Kalman-Gain: 0 … 1
-    return Estimate(est.mean + k * (z - est.mean), (1.0 - k) * est.var)
+```ts
+export function update(est: Estimate | null, z: number, relSd: number): Estimate {
+  const r = (relSd * z) ** 2;
+  if (est === null) return { mean: z, var: Math.max(r, (0.1 * z) ** 2) };
+  const k = est.var / (est.var + r);           // Kalman-Gain: 0 … 1
+  return { mean: est.mean + k * (z - est.mean), var: (1 - k) * est.var };
+}
 ```
 
-Der **Gain `k`** ist das Herz: Er entscheidet, wie sehr wir der neuen Messung glauben.
-- Sind wir sehr unsicher (`var` groß) und die Messung genau (`r` klein) → `k` nahe 1, die
-  Messung zählt viel.
-- Sind wir sehr sicher und die Messung ungenau → `k` nahe 0, die Messung zählt wenig.
+Der **Gain `k`** ist das Herz des Filters. Er entscheidet, wie sehr wir der neuen Messung glauben:
+- Sind wir sehr unsicher (`var` groß) und ist die Messung genau (`r` klein), liegt `k` nahe 1:
+  Die Messung zählt viel.
+- Sind wir sehr sicher und ist die Messung ungenau, liegt `k` nahe 0: Die Messung zählt wenig.
 
 **Durchgerechnetes Beispiel:**
 
@@ -529,221 +508,240 @@ Die Schätzung bewegt sich vorsichtig in Richtung Messung, und die Unsicherheit 
 
 **Woher kommt das Messrauschen?** Aus Domänenwissen:
 
-```python
-def measurement_rel_sd(reps, rir, *, bodyweight=False, test=False):
-    base = 0.04 if bodyweight else 0.025
-    rel = base + 0.015 * max(0.0, rir) + (0.004 if bodyweight else 0.006) * max(0, reps - 6)
-    if reps + rir > RELIABLE_RTF:   # > 12: Epley wird ungenau
-        rel *= 1.5 if bodyweight else 2.0
-    if test:                         # Testsatz bis technisches Versagen: RIR ist ~bekannt
-        rel *= 0.6
-    return rel
+```ts
+export function measurementRelSd(reps: number, rir: number, o: { bodyweight?: boolean; test?: boolean } = {}) {
+  const base = o.bodyweight ? 0.04 : 0.025;
+  let rel = base + 0.015 * Math.max(0, rir) + (o.bodyweight ? 0.004 : 0.006) * Math.max(0, reps - 6);
+  if (reps + rir > RELIABLE_RTF) rel *= o.bodyweight ? 1.5 : 2.0;   // > 12: Epley wird ungenau
+  if (o.test) rel *= 0.6;                                            // Testsatz: RIR ist ~bekannt
+  return rel;
+}
 ```
 
-Studien zeigen: RIR-Schätzungen sind ungenauer, je weiter man vom Versagen weg ist; Epley wird
-bei vielen Wiederholungen ungenau. Genau das steht in der Formel. **Hier steckt die eigentliche
-„Intelligenz": Fachwissen in Zahlen übersetzen.**
+Studien zeigen zweierlei: RIR-Schätzungen werden ungenauer, je weiter man vom Versagen weg ist,
+und Epley wird bei vielen Wiederholungen ungenau. Genau das steht in dieser Formel. **Hier
+steckt die eigentliche „Intelligenz“: Fachwissen in Zahlen übersetzen.**
 
 **Welcher Satz zählt?** Pro Einheit wird nur der Satz mit dem *höchsten* e1RM verwendet
-(`session_observation`), weil spätere Sätze durch Ermüdung systematisch niedriger ausfallen.
-Würde man alle Sätze einzeln einspeisen, würde der Filter fälschlich „schwächer" lernen.
+(`sessionObservation`), weil spätere Sätze durch Ermüdung systematisch niedriger ausfallen.
+Würde man alle Sätze einzeln einspeisen, würde der Filter fälschlich „schwächer“ lernen.
 
 > **Lernpunkt:** Ein Kalman-Filter in einer Dimension sind ~10 Zeilen Code. Das Konzept
 > (Schätzung + Unsicherheit, gewichtet kombinieren) taucht überall auf: GPS, Robotik,
-> Finanzdaten. Lies dazu „Kalman Filter Explained Simply" (Kap. 22).
+> Finanzdaten.
 
 ### 7.3 Autoregulation während der Einheit
 
 Nach jedem Satz wird das Gewicht der übrigen Sätze angepasst:
 
-```python
-def next_load(prev_load, reps, rir, target_reps, target_rir, increment):
-    if prev_load <= 0 or reps <= 0:
-        return prev_load
-    e = epley_1rm(prev_load, reps, rir)
-    raw = load_for(e, target_reps, target_rir)
-    raw = min(max(raw, prev_load * 0.9), prev_load * 1.1)   # max ±10 % pro Satz
-    return round_to(raw, increment)                          # auf Hantelscheiben runden
+```ts
+export function nextLoad(prevLoad, reps, rir, targetReps, targetRir, increment): number {
+  if (prevLoad <= 0 || reps <= 0) return prevLoad;
+  const e = epley1rm(prevLoad, reps, rir);
+  let raw = loadFor(e, targetReps, targetRir);
+  raw = Math.min(Math.max(raw, prevLoad * 0.9), prevLoad * 1.1);   // Leitplanke: max ±10 % pro Satz
+  return roundTo(raw, increment);                                  // auf Hantelscheiben runden
+}
 ```
 
-Beispiel: Vorgabe 6 Wdh. @ RIR 2. Du machst 80 kg × 8 @ RIR 3 (leichter als gedacht):
-e = 80 × (1 + 11/30) = 109,3 → 109,3 / (1 + 8/30) = 86,3 → gerundet auf 2,5er-Schritte: **87,5 kg**.
+Beispiel: Die Vorgabe ist 6 Wiederholungen @ RIR 2. Du machst 80 kg × 8 @ RIR 3, also leichter
+als gedacht:
+- e = 80 × (1 + 11/30) = 109,3
+- 109,3 / (1 + 8/30) = 86,3
+- gerundet auf 2,5er-Schritte: **87,5 kg**
 
-Die **Begrenzung auf ±10 %** ist eine Sicherheitsleitplanke: Ein Tippfehler (80 Wdh. statt 8)
-darf nicht zu einem absurden Gewicht führen. **Gute Algorithmen haben Leitplanken.**
+Die **Begrenzung auf ±10 %** ist eine Sicherheitsleitplanke: Ein Tippfehler (80 statt 8
+Wiederholungen) darf nicht zu einem absurden Gewicht führen. **Gute Algorithmen haben
+Leitplanken.**
 
-Diese Funktion gibt es **zweimal**: in Python und in TypeScript (`frontend/src/lib/autoreg.ts`),
-weil das Handy offline rechnen muss. Wie man sicherstellt, dass beide identisch rechnen →
-Kapitel 12.4 und [Bug #3](#bug-3-runden-ist-nicht-gleich-runden).
+### 7.4 Körpergewichts-Übungen als „Last“
 
-### 7.4 Körpergewichts-Übungen als „Last"
+Wie misst man Fortschritt bei Liegestützen, wenn es kein Gewicht gibt? Der Trick: Jede Variante
+bewegt einen **Anteil des Körpergewichts**. Aus Studien gemessen sind das:
+- normaler Liegestütz ~64 %,
+- Knieliegestütz ~49 %,
+- Füße erhöht ~74 %.
 
-Wie misst man Fortschritt bei Liegestützen, wenn es kein Gewicht gibt? Trick: Jede Variante
-bewegt einen **Anteil des Körpergewichts**. Ein normaler Liegestütz ~64 % (aus Studien
-gemessen), Knieliegestütz ~49 %, Füße erhöht ~74 %. Damit wird jede Variante zu einer Last:
+Damit wird jede Variante zu einer Last:
 
 ```
 Last = Faktor × Körpergewicht
 ```
 
-…und wir können **dasselbe** e1RM-Modell und **denselben** Kalman-Filter verwenden! Statt e1RM
-heißt der Zustand hier „Kapazität" `C` (in kg) pro Bewegungsmuster (`bwcap:push` usw.).
+Dadurch funktionieren **dasselbe** e1RM-Modell und **derselbe** Kalman-Filter auch hier. Statt
+e1RM heißt der Zustand „Kapazität“ `C` (in kg) pro Bewegungsmuster (`bwcap:push` usw.).
 
-Vorhersage, wie viele Wiederholungen bei einer Variante möglich sind:
-
-```python
-def rtf_for(capacity, load):
-    return max(0.0, min(MAX_RTF, 30.0 * (capacity / load - 1.0)))
+```ts
+export function rtfFor(capacity: number, load: number): number {
+  if (load <= 0) return MAX_RTF;
+  return Math.max(0, Math.min(MAX_RTF, 30 * (capacity / load - 1)));
+}
 ```
 
-**Beispiel:** 90 kg Person, 15 Liegestütze @ RIR 2 → RTF 17 → C = 0,64·90·(1 + 17/30) = 90,2 kg.
-- Liegestütz Füße erhöht (0,74·90 = 66,6 kg): RTF = 30·(90,2/66,6 − 1) ≈ **10,6**.
-- Nimmt die Person auf 85 kg ab, normaler Liegestütz (0,64·85 = 54,4 kg): RTF ≈ **19,8**
-  statt vorher 17 → **Abnehmen macht Übungen automatisch leichter**, und die App schlägt früher
-  die nächste Stufe vor. Das fällt ganz natürlich aus dem Modell heraus – ein Zeichen für ein
-  gutes Modell.
+**Beispiel:** Eine 90-kg-Person schafft 15 Liegestütze @ RIR 2, also RTF 17.
+Daraus folgt C = 0,64·90·(1 + 17/30) = 90,2 kg.
+- Liegestütz mit erhöhten Füßen (0,74·90 = 66,6 kg): RTF = 30·(90,2/66,6 − 1) ≈ **10,6**.
+- Nimmt die Person auf 85 kg ab, gilt für den normalen Liegestütz (0,64·85 = 54,4 kg):
+  RTF ≈ **19,8** statt vorher 17.
 
-**Variante wählen** (`choose_variation`): die *schwerste* Variante, bei der noch mindestens
-`Wdh_min + Ziel-RIR` möglich sind. Mit **Hysterese**: Um *aufzusteigen*, braucht man 2 Wdh.
-Puffer. Ohne das würde die App bei Messrauschen zwischen zwei Varianten hin- und herspringen.
-(Hysterese kennst du vom Thermostat: Heizung an bei 20 °C, aus bei 21 °C – nicht beides bei 20,5.)
+**Abnehmen macht die Übungen also automatisch leichter**, und die App schlägt früher die
+nächste Stufe vor. Das fällt ganz natürlich aus dem Modell heraus, ein Zeichen für ein gutes
+Modell.
+
+**Variante wählen** (`chooseVariation`): Die App nimmt die *schwerste* Variante, bei der noch
+mindestens `Wdh_min + Ziel-RIR` möglich sind. Dabei gilt **Hysterese**: Um *aufzusteigen*,
+braucht man 2 Wiederholungen Puffer. Ohne das würde die App bei Messrauschen zwischen zwei
+Varianten hin- und herspringen. Hysterese kennst du vom Thermostat: Die Heizung geht bei 20 °C
+an und bei 21 °C aus, nicht beides bei 20,5 °C.
 
 ### 7.5 Readiness: Persönlicher Normalwert statt fester Schwelle
 
-```python
-def readiness_class(today, history, sleep_hours=None):
-    hist = history[-28:]
-    if len(hist) >= 7:
-        mu = statistics.fmean(hist)
-        sd = max(statistics.pstdev(hist), 0.35)
-        z = (today - mu) / sd
-        cls = "green" if z >= -0.75 else ("yellow" if z >= -1.75 else "red")
-    else:
-        cls = "green" if today >= 3.0 else ("yellow" if today >= 2.25 else "red")
+```ts
+export function readinessClass(today: number, history: number[], sleepHours: number | null = null) {
+  const hist = history.slice(-28);
+  if (hist.length >= 7) {
+    const mu = fmean(hist);
+    const sd = Math.max(pstdev(hist), 0.35);
+    z = (today - mu) / sd;
+    cls = z >= -0.75 ? "green" : z >= -1.75 ? "yellow" : "red";
+  } else {
+    cls = today >= 3.0 ? "green" : today >= 2.25 ? "yellow" : "red";
+  }
+  ...
+}
 ```
 
-**Konzept z-Wert:** „Wie viele Standardabweichungen liegt heute unter meinem Durchschnitt?"
-Jemand, der sich *immer* mit 3 bewertet, ist bei 3 normal. Jemand, der sonst 4,5 angibt, ist bei
-3 deutlich schlechter drauf. Feste Schwellen würden beide gleich behandeln.
+**Konzept z-Wert:** „Wie viele Standardabweichungen liegt heute unter meinem Durchschnitt?“
+Jemand, der sich *immer* mit 3 bewertet, ist bei 3 normal drauf. Jemand, der sonst 4,5 angibt,
+ist bei 3 deutlich schlechter drauf. Feste Schwellen würden beide gleich behandeln.
 
-**Warum die Untergrenze 0,35?** Wenn jemand immer exakt gleich antwortet, ist die Standard-
-abweichung 0 → Division durch 0, oder winzige Schwankungen werden riesige z-Werte. Solche
-**Randfälle** musst du immer mitdenken.
-
-**Kaltstart:** Mit weniger als 7 Einträgen gibt es noch keinen Normalwert → feste Schwellen.
+**Warum die Untergrenze 0,35?** Wenn jemand immer exakt gleich antwortet, ist die
+Standardabweichung 0. Dann droht eine Division durch 0, oder winzige Schwankungen werden zu
+riesigen z-Werten. Solche **Randfälle** musst du immer mitdenken.
+**Kaltstart:** Mit weniger als 7 Einträgen gibt es noch keinen Normalwert, also gelten feste
+Schwellen.
 
 ### 7.6 Gewichtstrend: Exponentielle Glättung
 
 Das Körpergewicht schwankt täglich um 1–2 kg (Wasser, Salz). Die geglättete Kurve:
 
-```python
-def weight_trend(points, alpha=0.1):
-    for d, w in pts:
-        if trend is None:
-            trend = w
-        else:
-            gap = max(1, (d - last).days)
-            a = 1 - (1 - alpha) ** gap      # Lücken korrekt behandeln
-            trend = trend + a * (w - trend)
+```ts
+const gap = last ? Math.max(1, diffDays(d, last)) : 1;
+const a = 1 - (1 - alpha) ** gap;     // Lücken korrekt behandeln
+trend = trend + a * (w - trend);
 ```
 
-Jeder neue Wert zieht den Trend um 10 % in seine Richtung. Der Clou ist die **Lückenbehandlung**:
-Hast du 5 Tage nicht gewogen, soll der neue Wert stärker zählen (so, als hättest du an den
-Zwischentagen ähnlich gewogen). `1 − 0,9⁵ ≈ 0,41` statt 0,1.
-
+Jeder neue Wert zieht den Trend um 10 % in seine Richtung. Der Clou ist die
+**Lückenbehandlung**: Hast du 5 Tage nicht gewogen, zählt der neue Wert stärker, nämlich
+`1 − 0,9⁵ ≈ 0,41` statt 0,1.
 Die Wochenrate kommt aus einer **linearen Regression** (kleinste Quadrate) über 3 Wochen in
-`slope_per_week`. Das ist dieselbe Mathematik wie `numpy.polyfit(x, y, 1)`, nur von Hand –
-damit keine numpy-Abhängigkeit auf dem Pi nötig ist.
+`slopePerWeek`.
+
+**Datumsrechnung** (`dates.ts`): Alle Datumswerte sind Strings wie `"2026-01-05"`. Gerechnet
+wird mit UTC-Tagesnummern. So kann die Sommerzeitumstellung nie einen Tag „verschlucken“, ein
+klassischer Fehler bei `new Date()`-Arithmetik.
 
 ### 7.7 Entscheidungsregeln: Wann testen?
 
-```python
-def should_benchmark(sig):
-    if sig.weeks_done < 4:  return False, "Block läuft noch"
-    if sig.weeks_done >= 6: return True, "Maximale Blocklänge (6 Wochen) erreicht"
-    if drop >= 0.4:         return True, "Erholung sinkt – ..."
-    ...
+```ts
+export function shouldBenchmark(sig: BlockSignals): [boolean, string] {
+  if (w < MIN_WEEKS) return [false, "Block läuft noch"];
+  if (w >= MAX_WEEKS) return [true, "Maximale Blocklänge (6 Wochen) erreicht"];
+  if (drop >= 0.4) return [true, "Erholung sinkt – ..."];
+  ...
+}
 ```
 
 Das ist bewusst ein **regelbasiertes** System, kein Machine Learning. Warum?
 - Mit einer Person und wenigen Datenpunkten kann man kein Modell trainieren.
-- Regeln sind **erklärbar**: Die App zeigt den Grund („Fortschritt flacht ab") an.
-- Jede Regel ist einzeln testbar (`test_should_benchmark_bounds`).
+- Regeln sind **erklärbar**: Die App zeigt den Grund an („Fortschritt flacht ab“).
+- Jede Regel ist einzeln testbar.
 
-Die Funktion gibt immer ein Tupel `(Entscheidung, Begründung)` zurück. **Erklärbarkeit als
-Datentyp einbauen** ist ein gutes Muster.
+Die Funktion gibt immer ein Tupel `[Entscheidung, Begründung]` zurück. **Erklärbarkeit als
+Datentyp einzubauen** ist ein gutes Muster.
 
 ---
 
 ## 8. Der Planer
 
-Datei: `engine/planner.py`. Aufgabe: aus dem aktuellen Zustand eine **konkrete Einheit** machen.
+Datei: `core/planner.ts`. Seine Aufgabe: aus dem aktuellen Zustand eine **konkrete Einheit**
+machen.
 
-### 8.1 Eingabe als Datenklasse
+### 8.1 Eingabe als ein Objekt mit Defaults
 
-```python
-@dataclass
-class PlanContext:
-    workout_type: str
-    week: int = 1
-    deload: bool = False
-    readiness: str = "green"
-    slot_choices: dict[str, str] = field(default_factory=C.default_slot_choices)
-    e1rm: dict[str, float] = field(default_factory=dict)
-    ...
-```
-
-Statt einer Funktion mit 15 Parametern bündelt eine **Datenklasse** alle Eingaben. Vorteile:
-benannte Felder, Defaults, und in Tests baut man einfach `PlanContext("gym_a", e1rm={"back_squat": 120})`.
-
-**Achtung, klassische Python-Falle:** `field(default_factory=dict)` statt `= {}`. Ein
-`= {}` würde *ein einziges* Dict zwischen allen Instanzen teilen – Änderungen an einem Objekt
-würden in allen auftauchen.
-
-### 8.2 Ausgabe als JSON-freundliches Dict
-
-Der Planer gibt Blöcke zurück:
-
-```python
-{
-  "key": "a_squat", "exercise_id": "back_squat", "kind": "loaded",
-  "rep_min": 5, "rep_max": 8, "target_rir": 2, "rest_s": 180,
-  "calibrate": False, "test": False,
-  "sets": [
-     {"type": "warmup", "load": 40.0, "reps": 8},
-     ...
-     {"type": "work", "load": 80.0, "reps": 6, "rir": 2},
-  ]
+```ts
+export function planContext(workoutType: string, o: Partial<PlanContext> = {}): PlanContext {
+  return {
+    workout_type: workoutType, week: 1, deload: false, readiness: "green",
+    slot_choices: C.defaultSlotChoices(), volume_adj: {}, e1rm: {}, ...,
+    ...o,                      // Überschreibungen
+  };
 }
 ```
 
-Das Frontend kennt `kind` (`loaded`, `bodyweight`, `hold`, `interval`, `steady`,
-`cardio_test`, `mobility`) und wählt danach die passende Eingabe-Komponente. Der Server
-entscheidet *was*, das Frontend *wie es aussieht*. Neue Einheitstypen lassen sich so mit
-wenig Frontend-Änderung hinzufügen.
+Statt einer Funktion mit 15 Parametern bündelt ein **Kontext-Objekt** alle Eingaben. In Tests
+schreibt man dann einfach `planContext("gym_a", { e1rm: { back_squat: 120 } })`.
+`Partial<PlanContext>` ist ein TypeScript-Hilfstyp: „alle Felder von PlanContext, aber
+optional“.
+
+### 8.2 Ausgabe als JSON-freundliches Objekt
+
+```ts
+{
+  key: "a_squat", exercise_id: "back_squat", kind: "loaded",
+  rep_min: 5, rep_max: 8, target_rir: 2, rest_s: 180, calibrate: false, test: false,
+  sets: [
+    { type: "warmup", load: 40, reps: 8 },
+    ...
+    { type: "work", load: 80, reps: 6, rir: 2 },
+  ],
+}
+```
+
+Die UI kennt die Blockarten (`kind`: `loaded`, `bodyweight`, `hold`, `interval`, `steady`,
+`cardio_test`, `mobility`) und wählt danach die passende Eingabe-Komponente. Die Logik
+entscheidet, *was* trainiert wird, die UI entscheidet, *wie es aussieht*.
 
 ### 8.3 Kleine Funktionen, die man zusammensetzt
 
-```python
-def _sets_for(base, role, group, ctx):
-    if ctx.deload:
-        return max(1, math.ceil(base / 2))
-    adj = READINESS_ADJUST[ctx.readiness]
-    n = base + ctx.volume_adj.get(group, 0)
-    n += adj.set_delta_main if role == "main" else adj.set_delta_accessory
-    return max(1, n)
+```ts
+function setsFor(base: number, role: string, group: string, ctx: PlanContext): number {
+  if (ctx.deload) return Math.max(1, Math.ceil(base / 2));
+  const adj = READINESS_ADJUST[ctx.readiness];
+  let n = base + (ctx.volume_adj[group] ?? 0);
+  n += role === "main" ? adj.set_delta_main : adj.set_delta_accessory;
+  return Math.max(1, n);
+}
 ```
 
-Jede Regel („Deload halbiert", „Readiness gelb −1 Zusatzsatz", „Rekalibrierung +1") ist eine
-Zeile. `max(1, …)` ist wieder eine Leitplanke: nie 0 oder negative Sätze.
+Jede Regel ist eine Zeile: „Deload halbiert“, „Readiness gelb: −1 Zusatzsatz“,
+„Rekalibrierung: +1“. `Math.max(1, …)` ist wieder eine Leitplanke: nie 0 oder negative Sätze.
 
 ---
 
 ## 9. Die Service-Schicht
 
-Datei: `backend/app/services.py`. Hier treffen DB und Engine aufeinander.
+Datei: `core/services.ts`. Hier treffen Datenbank und Engine aufeinander.
 
-### 9.1 Mesozyklus als Zustandsmaschine
+### 9.1 Abhängigkeiten von außen: `Env`
+
+```ts
+export interface Env {
+  now(): Date;        // Uhrzeit
+  newId(): string;    // UUID
+}
+export class Services {
+  constructor(private db: DB, private env: Env) {}
+}
+```
+
+Die Services rufen nie direkt `new Date()` oder `crypto.randomUUID()` auf, sondern fragen ihr
+`env`. In der App ist das die echte Uhr. In Tests ist es eine **feste Uhr**, mit der sich 16
+Wochen Training in einer Sekunde durchspielen lassen (Kapitel 14). Das ist
+**Dependency Injection**: Abhängigkeiten werden übergeben statt fest eingebaut. Dasselbe gilt für
+das heutige Datum: Jede Service-Funktion bekommt `today` als Parameter.
+
+### 9.2 Mesozyklus als Zustandsmaschine
 
 Ein Block hat drei Zustände:
 
@@ -754,424 +752,409 @@ Ein Block hat drei Zustände:
    └────────────────────────── neuer Block (index + 1) ◀────────────────────────┘
 ```
 
-`ensure_mesocycle()` wird bei jedem Aufruf von „Heute" ausgeführt und schiebt den Zustand
-weiter, falls nötig. **Wichtig:** Die Entscheidung pro Woche wird in `decisions_json`
-gespeichert, damit sie nicht bei jedem Seitenaufruf neu (und vielleicht anders) getroffen wird.
-Das nennt man **Idempotenz auf Geschäftsebene**: Mehrmals aufrufen ändert nichts am Ergebnis.
+`ensureMesocycle()` läuft bei jedem Aufruf von „Heute“ und schiebt den Zustand bei Bedarf
+weiter. **Wichtig:** Die Entscheidung pro Woche wird in `decisions_json` gespeichert, damit sie
+nicht bei jedem Öffnen neu (und vielleicht anders) getroffen wird. Mehrmals aufrufen ändert
+also nichts am Ergebnis.
 
-**Lazy statt Cron:** Es gibt keinen Hintergrundjob, der nachts Blöcke abschließt. Der Zustand
-wird „faul" beim nächsten Zugriff berechnet. Einfacher (kein Scheduler), robuster (Pi war aus?
-Egal) – ein gutes Muster für kleine Systeme.
+**Lazy statt Timer:** Es gibt keinen Hintergrundjob, der um Mitternacht Blöcke abschließt.
+Der Zustand wird „faul“ beim nächsten Öffnen berechnet. Das ist einfacher und robuster, gerade
+in einer App, die nicht ständig läuft.
 
-### 9.2 `finish_workout`: Wo das Lernen passiert
+### 9.3 `finishWorkout`: Wo das Lernen passiert
 
-```python
-for b in pres["blocks"]:
-    logged = by_block.get(b["key"], [])
-    if b["kind"] == "loaded":
-        ...  # Kalman-Update für e1rm:<übung>
-    elif b["kind"] == "bodyweight":
-        ...  # Kalman-Update für bwcap:<muster>
-    elif b["kind"] == "interval":
-        ...  # HIIT-Stufe hoch/runter nach Session-RPE
+```ts
+for (const b of pres.blocks) {
+  const logged = byBlock[b.key] ?? [];
+  if (b.kind === "loaded") { ... }          // Kalman-Update für e1rm:<übung>
+  else if (b.kind === "bodyweight") { ... } // Kalman-Update für bwcap:<muster>
+  else if (b.kind === "interval") { ... }   // HIIT-Stufe hoch/runter nach Session-RPE
+  ...
+}
 ```
 
 Für jeden Block werden die geloggten Sätze in Beobachtungen umgewandelt und an die Engine
 gegeben. Das Ergebnis (`changes`) zeigt die App direkt nach der Einheit an („Was die App
-gelernt hat"). **Mache das Lernen deines Systems sichtbar** – das schafft Vertrauen.
+gelernt hat“). **Mach das Lernen deines Systems sichtbar**, das schafft Vertrauen.
 
-### 9.3 Validierung von Geschäftsregeln
+### 9.4 Geschäftsregeln und eigene Fehlerklassen
 
-```python
-def upsert_set(conn, uid, wid, set_id, data):
-    w = conn.execute("SELECT status, prescription_json FROM workouts WHERE id=? AND user_id=?", (wid, uid)).fetchone()
-    if not w:
-        raise NotFound("Einheit nicht gefunden")
-    if w["status"] != "in_progress":
-        raise Conflict("Einheit ist bereits abgeschlossen")
-    ...
-    if data["exercise_id"] not in allowed:
-        raise ValueError("Übung passt nicht zum Block")
+```ts
+upsertSet(wid: string, setId: string, data: Record<string, any>) {
+  const w = this.db.get("SELECT status, prescription_json FROM workouts WHERE id=? AND user_id=?", [wid, UID]);
+  if (!w) throw new NotFound("Einheit nicht gefunden");
+  if (w.status !== "in_progress") throw new Conflict("Einheit ist bereits abgeschlossen");
+  ...
+  if (!allowed.has(data.exercise_id)) throw new Invalid("Übung passt nicht zum Block");
+}
 ```
 
-Beachte **`AND user_id=?`** in jeder Abfrage: Selbst wenn jemand die ID einer fremden Einheit
-errät, findet die Abfrage nichts. Das verhindert eine der häufigsten Sicherheitslücken
-überhaupt (*IDOR – Insecure Direct Object Reference*).
+Die Services werfen **eigene Fehlerklassen** (`NotFound`, `Conflict`, `Invalid`). Der Router
+übersetzt sie in Statuscodes (404, 409, 422). Die UI reagiert darauf unterschiedlich: Ein 409
+beim Workout-Start heißt zum Beispiel „Laufende Einheit fortsetzen“.
 
-Services werfen **eigene Exceptions** (`NotFound`, `Conflict`, `ValueError`). Die Route
-übersetzt sie in HTTP-Statuscodes (Kap. 10.4). So bleibt HTTP aus der Geschäftslogik heraus.
+### 9.5 SQL sicher bauen
 
-### 9.4 SQL sicher bauen
-
-```python
-conn.execute("SELECT * FROM users WHERE username = ?", (body.username,))
+```ts
+this.db.get("SELECT * FROM readiness WHERE user_id=? AND date=?", [UID, d]);
 ```
 
-**Niemals** Nutzereingaben per f-String in SQL einsetzen (`f"... WHERE username = '{name}'"`)
-– das ist **SQL-Injection**. Die `?`-Platzhalter übergeben Werte getrennt vom SQL-Text; die
-Datenbank kann sie gar nicht als Befehl interpretieren.
-
-Wo der Code doch f-Strings in SQL nutzt (z. B. Spaltenlisten in `upsert_set`), stammen die
-Teile ausschließlich aus **konstanten** Listen im Code, nie aus Eingaben.
+**Niemals** Eingaben per Template-String in SQL einsetzen
+(`` `... WHERE date = '${d}'` ``), das wäre **SQL-Injection**. Die `?`-Platzhalter übergeben
+Werte getrennt vom SQL-Text, die Datenbank kann sie gar nicht als Befehl interpretieren. Auch
+lokal gilt das: Eine manipulierte Backup-Datei oder ein Tippfehler darf die Datenbank nicht
+zerstören.
 
 ---
 
-## 10. Die HTTP-API mit FastAPI
+## 10. Eine „API“ ohne Server
 
-Datei: `backend/app/api/routes.py`.
+Datei: `core/router.ts`.
 
-### 10.1 Ein Endpunkt
+### 10.1 Warum überhaupt Pfade wie `/api/...`?
 
-```python
-@router.put("/readiness/{day}")
-def put_readiness(day: str, body: sch.ReadinessIn,
-                  user: User = Depends(current_user),
-                  conn=Depends(get_conn),
-                  t: date = Depends(today)):
-    d = _parse_date(day, t)
-    with db.transaction(conn):
-        return svc.put_readiness(conn, user.id, d, body.model_dump())
+Die Views waren für einen Server geschrieben: `api("PUT", "/api/readiness/2026-01-05", body)`.
+Statt alle Views umzuschreiben, beantwortet jetzt ein **Router im Browser** genau diese Aufrufe.
+Das ist das **Adapter-Muster**: Die Schnittstelle bleibt gleich, nur die Implementierung
+dahinter ändert sich. Würde man irgendwann wieder einen Sync-Server bauen, wäre die Grenze
+schon da.
+
+```ts
+r("PUT", "/api/readiness/{day}", true, ([day], b) => s.putReadiness(this.day(day), V.parse(V.ReadinessIn, b)));
+r("POST", "/api/workouts/{id}/finish", true, ([wid], b) => { ... });
 ```
 
-- `{day}` im Pfad → Parameter `day`.
-- `body: sch.ReadinessIn` → FastAPI liest den JSON-Body und validiert ihn mit Pydantic.
-- `Depends(...)` → **Dependency Injection**: FastAPI ruft `current_user` *vorher* auf und
-  übergibt das Ergebnis. Gibt `current_user` einen 401 zurück, läuft der Endpunkt gar nicht.
-- Der Rückgabewert (Dict) wird automatisch zu JSON.
+Aus `{day}` wird eine Regex-Gruppe `([^/]+)`. Der dritte Parameter (`true`) heißt „schreibt“:
+Solche Routen laufen in einer Transaktion, und danach wird gespeichert.
 
-### 10.2 Dependencies mit Aufräumen
+### 10.2 Validierung: Traue keiner Eingabe
 
-```python
-def get_conn(settings: Settings = Depends(get_settings)) -> Iterator[sqlite3.Connection]:
-    conn = db.connect(settings.db_path)
-    try:
-        yield conn
-    finally:
-        conn.close()
+`core/validate.ts` ist eine Mini-Bibliothek im Stil von Zod oder Pydantic: kleine Prüffunktionen,
+die man zusammensteckt.
+
+```ts
+export const ReadinessIn = object({
+  sleep_quality: score, energy: score, soreness: score, stress: score,
+  sleep_hours: optional(num({ ge: 0, le: 16 })),
+  steps: optional(int({ ge: 0, le: 100_000 })),
+});
 ```
 
-Eine Dependency mit `yield`: Code vor `yield` läuft vor dem Request, Code danach (im
-`finally`) danach – auch bei Fehlern. So wird jede Verbindung garantiert geschlossen.
+- `object({...})` lehnt **unbekannte Felder** ab. Ein Tippfehler wie `sleep_quallity` fällt
+  sofort auf, statt still ignoriert zu werden.
+- `ge`/`le` (größer-gleich/kleiner-gleich) begrenzen Werte: 5000 kg ergibt **422**.
+- Jede Prüffunktion gibt den Wert zurück oder wirft einen `ValidationError` mit Pfad
+  (`sleep_hours: muss ≤ 16 sein`).
 
-### 10.3 Validierung mit Pydantic
+Das Muster heißt **Parser-Kombinatoren**: kleine Funktionen, die zu größeren kombiniert
+werden. Es ist eine sehr lehrreiche Übung, so etwas einmal selbst zu bauen. Im Alltag nimmt man
+dann eine Bibliothek.
 
-```python
-class SetIn(Strict):
-    block_key: str = Field(max_length=40)
-    set_type: Literal["warmup", "work", "test", "interval", "steady", "done"]
-    load_kg: float | None = Field(default=None, ge=0, le=600)
-    reps: int | None = Field(default=None, ge=0, le=200)
+### 10.3 Ergebnisse kopieren
 
-class Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+```ts
+return [out === undefined ? null : JSON.parse(JSON.stringify(out)), rt.write];
 ```
 
-- Typen werden geprüft und konvertiert.
-- `ge`/`le` (größer-gleich/kleiner-gleich) begrenzen Werte: 5000 kg → automatisch **422**.
-- `Literal[...]` erlaubt nur bestimmte Strings.
-- `extra="forbid"`: Unbekannte Felder werden abgelehnt (schützt vor *Mass Assignment*, bei dem
-  ein Angreifer z. B. `"user_id": 2` mitschickt).
-- `max_length` verhindert, dass jemand Megabyte-Strings schickt.
-
-**Regel: Traue nie dem Client.** Auch wenn dein eigenes Frontend nur sinnvolle Werte schickt –
-jeder kann mit `curl` direkt an die API.
-
-### 10.4 Fehler übersetzen
-
-```python
-def _wrap(fn):
-    try:
-        return fn()
-    except svc.NotFound as e:
-        raise HTTPException(404, str(e)) from e
-    except svc.Conflict as e:
-        raise HTTPException(409, {"message": str(e), **e.data}) from e
-    except ValueError as e:
-        raise HTTPException(422, str(e)) from e
-```
-
-Statuscodes sind eine Sprache: 401 = nicht angemeldet, 403 = verboten, 404 = gibt's nicht,
-409 = Konflikt mit aktuellem Zustand, 422 = Eingabe ungültig, 429 = zu viele Anfragen.
-Das Frontend reagiert darauf unterschiedlich (z. B. 409 beim Workout-Start → „Laufende Einheit
-fortsetzen").
-
-### 10.5 Statische Dateien & Single-Page-App
-
-`main.py` liefert auch das gebaute Frontend aus. Eine SPA hat nur eine `index.html`; alle
-anderen Pfade (`/irgendwas`) müssen ebenfalls `index.html` liefern, damit das Routing im
-Browser übernimmt:
-
-```python
-@app.api_route("/{path:path}", methods=["GET", "HEAD"])
-async def spa(path: str, request: Request):
-    if path:
-        f = (static / path).resolve()
-        if f.is_file() and static.resolve() in f.parents:   # Path-Traversal-Schutz!
-            return FileResponse(f, headers=...)
-    return FileResponse(static / "index.html", ...)
-```
-
-**`static.resolve() in f.parents`** verhindert, dass `/../../etc/passwd` eine Datei außerhalb
-des Ordners ausliefert (*Path Traversal*). Es gibt einen Test dafür (`test_path_traversal_static`).
-
-**Caching:** Dateien unter `/assets/` haben einen Hash im Namen (`index-DTRz0i06.js`) und
-ändern sich nie → `Cache-Control: immutable`, ein Jahr. `index.html` und `sw.js` dagegen
-`no-cache`, damit Updates ankommen.
+Die UI bekommt immer eine **Kopie** der Daten. Würde sie ein Objekt verändern, das die Services
+noch referenzieren, gäbe es schwer zu findende Fehler. Beim Server passierte das automatisch
+(JSON übers Netz), lokal muss man daran denken.
 
 ---
 
-## 11. Sicherheit im Detail
+## 11. Speichern im Browser
 
-Datei: `backend/app/security.py`. Sicherheit ist kein Feature, das man am Ende anhängt,
-sondern eine Haltung in jeder Schicht. Hier die wichtigsten Bausteine.
+Dateien: `core/storage.ts`, `lib/api.ts`.
 
-### 11.1 Passwörter: Argon2id
+### 11.1 Welcher Speicher?
 
-```python
-_ph = PasswordHasher()
-def hash_password(pw): return _ph.hash(pw)
+| Speicher | Größe | Geeignet für |
+|---|---|---|
+| `localStorage` | ~5 MB, nur Strings, synchron | kleine Einstellungen, Cache |
+| **IndexedDB** | hunderte MB, Binärdaten, asynchron, Transaktionen | **die Datenbankdatei** |
+| OPFS | wie Dateisystem | sehr große SQLite-DBs (wa-sqlite) |
+
+Die Datenbank liegt als `Uint8Array` unter dem Schlüssel `"db"` in IndexedDB. `localStorage`
+hält nur das laufende Workout und einen UI-Cache.
+
+### 11.2 Speichern nach jeder Änderung
+
+```ts
+let saving: Promise<void> = Promise.resolve();
+
+function persist(db: DB): Promise<void> {
+  saving = saving.then(() => kvSet({ db: db.export() })).then(...);
+  return saving;
+}
 ```
 
-Passwörter werden **nie** gespeichert, nur ein Hash. Aber nicht irgendein Hash: SHA-256 ist
-viel zu *schnell* – ein Angreifer mit Grafikkarte probiert Milliarden pro Sekunde. **Argon2id**
-ist absichtlich langsam und speicherhungrig (Gewinner der Password Hashing Competition). Der
-Hash-String enthält Salt und Parameter: `$argon2id$v=19$m=65536,t=3,p=4$<salt>$<hash>`.
+- Nach jeder schreibenden Route wird die **komplette** Datei gespeichert. Bei wenigen MB
+  dauert das Millisekunden.
+- Eine IndexedDB-Transaktion ist atomar: Entweder liegt danach die neue Datei vollständig da
+  oder weiterhin die alte. **Eine halb geschriebene Datei ist unmöglich.**
+- `saving = saving.then(...)` reiht Speichervorgänge **hintereinander**. Zwei gleichzeitige
+  Speicherungen könnten sonst in falscher Reihenfolge ankommen, und eine ältere Version würde
+  die neuere überschreiben. Dieses „Promise-Ketten“-Muster ist ein einfacher Mutex in JavaScript.
 
-`needs_rehash` + Rehash beim Login: Werden die Parameter in einer neuen Bibliotheksversion
-erhöht, werden alte Hashes beim nächsten Login automatisch aufgewertet.
+### 11.3 Dauerhafter Speicher
 
-**Timing-Angriff vermeiden:**
+Browser dürfen Website-Daten bei Speichermangel löschen. `navigator.storage.persist()` bittet
+den Browser, das nicht zu tun. Bei installierten PWAs stimmt er meist zu. Die App zeigt den
+Status unter Profil an.
 
-```python
-_DUMMY_HASH = _ph.hash("timing-equaliser-" + secrets.token_hex(8))
-def verify_password(stored, pw):
-    try:
-        return _ph.verify(stored or _DUMMY_HASH, pw) and stored is not None
-    ...
+### 11.4 Nur ein Tab
+
+```ts
+locks.request("myfintesspal-db", { ifAvailable: true }, (lock) => { ... });
 ```
 
-Gibt es den Benutzer nicht, wird trotzdem ein Hash geprüft. Sonst wäre die Antwort bei
-unbekannten Namen messbar schneller → Angreifer könnten gültige Benutzernamen herausfinden.
+Jeder Tab hätte seine eigene Kopie der Datenbank im Speicher, und der zuletzt speichernde würde
+die Änderungen des anderen überschreiben (*lost update*). Die **Web Locks API** vergibt eine
+Sperre an genau einen Tab. Ein zweiter Tab zeigt dann einen Hinweis statt still Daten zu
+zerstören.
 
-### 11.2 Sessions
+### 11.5 Backup, Import, Export
 
-```python
-token = secrets.token_urlsafe(32)                    # 256 Bit Zufall
-conn.execute("INSERT INTO auth_sessions (..., token_hash, ...)", (..., token_hash(token), ...))
-```
+- **Backup** = `db.export()`, also eine normale `.sqlite`-Datei.
+- **Ausliefern:** Auf dem Handy öffnet `navigator.share({ files })` den Teilen-Dialog (Drive,
+  Mail, …). Am PC gibt es einen normalen Download über einen unsichtbaren `<a download>`-Link
+  mit `URL.createObjectURL`.
+- **Import:**
+  1. Prüfen, ob es wirklich SQLite ist (die ersten 16 Bytes lauten `SQLite format 3`).
+  2. Die Datei mit `openDatabase` öffnen, das prüft, migriert und validiert.
+  3. Erst dann ersetzen. Die alte Datenbank bleibt als `db.beforeImport` erhalten.
+- **CSV-Export:** Alle Tabellen werden zu CSV und in eine ZIP-Datei gepackt. Der ZIP-Schreiber
+  (`exporter.ts`) hat ~50 Zeilen. ZIP ohne Kompression ist ein überraschend einfaches Format:
+  Datei-Header, Daten, am Ende ein Inhaltsverzeichnis. Die Prüfsumme ist CRC-32, deren
+  Standard-Testwert (`"123456789"` → `0xCBF43926`) ein Unit-Test prüft.
+- **Backup-Erinnerung:** Wenn das letzte Backup älter als 7 Tage ist und Trainingsdaten
+  existieren, zeigt „Heute“ einen Hinweis.
 
-- `secrets` statt `random`: `random` ist vorhersagbar, `secrets` ist kryptografisch sicher.
-- In der DB steht nur der **SHA-256 des Tokens**. Hier reicht SHA-256 (anders als bei
-  Passwörtern!), weil das Token 256 Bit Zufall hat – das kann niemand durchprobieren.
-  Gewinn: Wer die DB stiehlt, kann trotzdem keine Sitzung übernehmen.
-
-Das Cookie:
-
-```python
-resp.set_cookie("__Host-mfp_session", token, secure=True, httponly=True, samesite="strict", path="/")
-```
-
-| Flag | Schützt gegen |
-|---|---|
-| `HttpOnly` | JavaScript kann das Cookie nicht lesen → XSS kann es nicht stehlen |
-| `Secure` | Nur über HTTPS gesendet |
-| `SameSite=Strict` | Wird bei Anfragen von fremden Seiten nicht mitgeschickt → CSRF |
-| `__Host-`-Präfix | Browser erzwingt Secure, Path=/ und keine Domain → Subdomains können es nicht überschreiben |
-
-### 11.3 CSRF (Cross-Site Request Forgery)
-
-Angriff: Du bist eingeloggt, besuchst `evil.com`, die Seite schickt per verstecktem Formular
-einen POST an deine App – dein Browser hängt brav das Cookie an. Drei Verteidigungen:
-
-1. `SameSite=Strict` (s. o.).
-2. Pflicht-Header `X-MFP-CSRF: 1` bei schreibenden Requests. Ein HTML-Formular *kann* keine
-   eigenen Header setzen; `fetch` von fremder Seite mit eigenem Header löst einen
-   **CORS-Preflight** (OPTIONS) aus, den unser Server mit 405 ablehnt.
-3. `Origin`-Header-Prüfung.
-
-```python
-if path.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS"):
-    if request.headers.get(CSRF_HEADER) != "1" or not self._origin_ok(request):
-        return JSONResponse({"detail": "CSRF-Prüfung fehlgeschlagen"}, status_code=403)
-```
-
-Das nennt man **Defense in Depth**: Mehrere unabhängige Schutzschichten. Fällt eine aus
-(z. B. ein alter Browser ohne SameSite), halten die anderen.
-
-### 11.4 Content Security Policy (CSP)
-
-```
-default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; ...
-```
-
-Die CSP sagt dem Browser: „Lade Skripte **nur** von meiner eigenen Domain, keine Inline-
-Skripte." Selbst wenn ein Angreifer HTML einschleusen könnte (XSS), würde der Browser sein
-Skript nicht ausführen. Deshalb gibt es im Frontend kein CDN, keine Google Fonts, keine
-Inline-Styles im HTML.
-
-(Preact setzt `style={{...}}` per JavaScript über `element.style` – das ist mit
-`style-src 'self'` erlaubt, nur `style="..."` im HTML-Text wäre blockiert.)
-
-### 11.5 Brute-Force-Schutz
-
-Zwei Ebenen:
-
-```python
-login_limiter = SlidingWindowLimiter(limit=10, window_s=15 * 60)   # pro IP
-def lockout_seconds(failed):                                       # pro Konto
-    if failed < 5: return 0
-    return min(3600, 60 * 2 ** (failed - 5))                         # 1, 2, 4, … 60 min
-```
-
-Ein **Sliding Window** merkt sich Zeitstempel der letzten Versuche in einer `deque` und wirft
-alte raus. **Exponentielles Backoff** beim Konto macht Durchprobieren praktisch unmöglich,
-ohne dich nach einem Tippfehler lange auszusperren.
-
-**Hinter einem Proxy** (Cloudflare) kommen alle Requests scheinbar von derselben IP. Die echte
-steht im Header `CF-Connecting-IP`. Diesem Header darf man aber **nur** vertrauen, wenn man
-weiß, dass ein Proxy davor sitzt – sonst könnte jeder ihn fälschen. Deshalb ist das per
-`MFP_TRUST_PROXY_HEADER` konfigurierbar und standardmäßig aus.
-
-### 11.6 Setup-Token
-
-Problem: Die App ist frisch gestartet, noch kein Konto – und sie hängt am Internet. Wer zuerst
-kommt, legt das Konto an? Lösung: Das erste Konto braucht ein Token, das nur in `.env` oder in
-den lokalen Server-Logs steht. Verglichen wird mit `hmac.compare_digest` (zeitkonstant, s. 11.1).
-
-### Selbst ausprobieren
-
-```bash
-curl -i -X PUT http://localhost:8000/api/body/2026-12-09 -H "Content-Type: application/json" -d '{"weight_kg": 90}'
-```
-
-Welchen Statuscode bekommst du, und warum? (Tipp: zwei Gründe.)
+> **Lektion:** Bei Local-first ist **Backup ein Feature, kein Nachgedanke.** Ohne Server gibt
+> es keine zweite Kopie, außer der, die die App aktiv anbietet.
 
 ---
 
-## 12. Tests
+## 12. Sicherheit
 
-Ordner `backend/tests/`, Befehl `pytest`. Aktuell 72 Backend- und 14 Frontend-Tests.
+Mehr Details stehen in `docs/SECURITY.md`. Hier geht es um die Denkweise.
 
-### 12.1 Warum Tests?
+### 12.1 Bedrohungsmodell zuerst
 
-- Sie beweisen, dass der Code tut, was er soll – **jedes Mal**, automatisch.
-- Sie erlauben mutige Änderungen: Refactoring ohne Angst.
-- Sie dokumentieren Verhalten: `test_weight_loss_makes_bodyweight_easier` erklärt eine
+Sicherheit beginnt mit der Frage: *Wovor genau schütze ich was?* Durch den Wegfall des Servers
+verschwinden ganze Angriffsklassen: Login-Brute-Force, Session-Diebstahl, CSRF, Datenlecks auf
+dem Server und offene Ports. Was bleibt:
+
+1. **Datenverlust** ist jetzt das größte Risiko → Backups, dauerhafter Speicher (Kap. 11).
+2. **Eingeschleuster Code** (XSS, kompromittierte Abhängigkeit) könnte die Daten im Browser
+   lesen und verschicken → CSP und wenige Abhängigkeiten.
+3. **Manipulierte Backup-Dateien** → Validierung beim Import.
+
+### 12.2 Content Security Policy
+
+```
+default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; ...
+```
+
+Die CSP sagt dem Browser:
+- Lade Skripte **nur** von der eigenen Adresse und keine Inline-Skripte.
+- `connect-src 'self'`: Netzwerkverbindungen sind **nur zur eigenen Adresse** erlaubt. Selbst
+  eingeschleuster Code *kann* die Daten nicht an einen fremden Server schicken.
+- `'wasm-unsafe-eval'` erlaubt das Kompilieren von WebAssembly (SQLite), aber kein
+  JavaScript-`eval()`.
+
+GitHub Pages erlaubt keine eigenen HTTP-Header. Deshalb kommt die CSP als `<meta>`-Tag in die
+Seite. Das erledigt ein kleines Vite-Plugin in `vite.config.ts`, und zwar **nur beim Build**:
+Der Entwicklungsserver fügt Styles inline ein und würde sonst blockiert.
+
+### 12.3 Supply Chain
+
+Jede npm-Abhängigkeit ist fremder Code, der mit vollen Rechten in deiner App läuft. Deshalb gilt:
+- Nur zwei Laufzeit-Abhängigkeiten: `preact` und `sql.js`.
+- `package-lock.json` pinnt exakte Versionen, `npm ci` installiert genau diese.
+- `npm audit` in der CI meldet bekannte Schwachstellen.
+
+### 12.4 Was die Server-Version zusätzlich brauchte
+
+Zum Vergleich und weil du es für jede App mit Server brauchst: Der Branch `server-version`
+enthält Argon2id-Passwort-Hashing, Session-Cookies mit `HttpOnly`/`Secure`/`SameSite`/
+`__Host-`-Präfix, CSRF-Header, Login-Sperren mit exponentiellem Backoff, Audit-Log, gehärtete
+Docker-Container und einen Tunnel statt Portfreigabe. Seine `docs/SECURITY.md` und
+`backend/app/security.py` sind gute Lernmaterialien.
+
+---
+
+## 13. Tests
+
+Befehl: `npm test` (Vitest). Aktuell sind es 64 Tests in drei Dateien.
+
+### 13.1 Warum Tests?
+
+- Sie beweisen, dass der Code tut, was er soll, und zwar **jedes Mal** automatisch.
+- Sie erlauben mutige Änderungen: Ein kompletter Umbau wie dieser wäre ohne Tests leichtsinnig.
+- Sie dokumentieren Verhalten: `"weight loss makes bodyweight work easier"` erklärt eine
   Eigenschaft des Modells besser als jeder Kommentar.
 
-### 12.2 Unit-Tests für reine Funktionen
+### 13.2 Unit-Tests für reine Funktionen (`engine.test.ts`)
 
-```python
-def test_epley_roundtrip():
-    e = S.epley_1rm(100, 5, 2)
-    assert e == pytest.approx(100 * (1 + 7 / 30))
-    assert S.load_for(e, 5, 2) == pytest.approx(100)
-```
-
-`pytest.approx` – Gleitkommazahlen niemals mit `==` vergleichen (`0.1 + 0.2 != 0.3`).
-
-**Eigenschaften testen statt nur Beispiele:**
-
-```python
-def test_kalman_weights_reliable_observation_more():
-    prior = S.Estimate(100, 4.0 ** 2)
-    precise = S.update(prior, 110, S.measurement_rel_sd(3, 0, test=True))
-    noisy = S.update(prior, 110, S.measurement_rel_sd(14, 4))
-    assert precise.mean > noisy.mean > 100
+```ts
+it("kalman weights reliable observations more", () => {
+  const prior = { mean: 100, var: 16 };
+  const precise = S.update(prior, 110, S.measurementRelSd(3, 0, { test: true }));
+  const noisy = S.update(prior, 110, S.measurementRelSd(14, 4));
+  expect(precise.mean).toBeGreaterThan(noisy.mean);
+  expect(noisy.mean).toBeGreaterThan(100);
+});
 ```
 
 Dieser Test prüft keine exakte Zahl, sondern eine **Eigenschaft**: „Genauere Messungen bewegen
-die Schätzung stärker." Solche Tests überleben Parameter-Tuning und fangen echte Logikfehler.
+die Schätzung stärker.“ Solche Tests überleben Parameter-Tuning und fangen echte Logikfehler.
 
-**Parametrisierte Tests** testen viele Fälle kompakt:
+Gleitkommazahlen vergleicht man mit `toBeCloseTo`, nie mit `===`, denn `0.1 + 0.2 !== 0.3`.
 
-```python
-@pytest.mark.parametrize("t", list(C.WORKOUT_TYPES))
-def test_every_type_builds(t):
-    p = build_prescription(PlanContext(t))
-    assert p["blocks"] and p["title"]
+**Parametrisierte Tests** decken viele Fälle kompakt ab:
+
+```ts
+it.each(Object.keys(C.WORKOUT_TYPES))("type %s builds", (t) => { ... });
 ```
 
-### 12.3 Integrationstests mit TestClient
+### 13.3 Integrationstests (`api.test.ts`)
 
-```python
-@pytest.fixture
-def client(settings):
-    security.login_limiter.reset()
-    return TestClient(create_app(settings))
+Diese Tests gehen durch den Router, also denselben Weg wie die UI, mit einer frischen
+In-Memory-Datenbank pro Test (`beforeEach`):
 
-@pytest.fixture
-def authed(client):
-    client.post("/api/auth/setup", json={...}, headers=H)
-    return client
+```ts
+it("set PUTs are idempotent and bound to their workout", () => {
+  call("PUT", `/api/workouts/${w.id}/sets/${sid}`, set);
+  call("PUT", `/api/workouts/${w.id}/sets/${sid}`, { ...set, reps: 9 });
+  expect(call("GET", `/api/workouts/${w.id}`).sets).toHaveLength(1);
+  ...
+});
 ```
 
-**Fixtures** bauen Testvoraussetzungen auf. `tmp_path` (in `settings`) gibt jedem Test eine
-eigene, leere Datenbank → Tests beeinflussen sich nicht gegenseitig. Fixtures bauen
-aufeinander auf: `authed` nutzt `client` nutzt `settings`.
+Getestet werden auch die **Fehlerwege**: ungültige Eingaben (422), Konflikte (409), Rollback
+bei Fehlern, beschädigte Dateien, Dateien aus einer neueren Version und der Import alter
+Server-Exporte. Fehlerwege sind dort, wo Bugs sich verstecken, weil man sie im normalen
+Gebrauch selten sieht.
 
-`create_app(settings)` ist eine **Factory-Funktion**: Statt einer globalen `app` erzeugt sie
-die App mit übergebenen Einstellungen. Nur so kann man Tests mit Test-Einstellungen fahren.
+### 13.4 Golden-Master-Test (`scenario.test.ts`)
 
-**Sicherheit testen:**
+Das Herzstück der Portierung bekommt ein eigenes Kapitel (14).
 
-```python
-def test_csrf_header_required(authed):
-    r = authed.put("/api/body/...", json={"weight_kg": 90})           # ohne Header
-    assert r.status_code == 403
+### 13.5 End-to-End-Test im echten Browser (`e2e/smoke.mjs`)
 
-def test_token_stored_hashed(authed, settings):
-    raw = authed.cookies.get("mfp_session")
-    stored = [r[0] for r in sqlite3.connect(settings.db_path).execute("SELECT token_hash FROM auth_sessions")]
-    assert raw not in stored and len(stored[0]) == 64
-```
-
-Sicherheitseigenschaften, die nicht getestet sind, gehen bei der nächsten Änderung
-unbemerkt kaputt.
-
-### 12.4 Gleiche Ergebnisse in zwei Sprachen: Fixture-Tests
-
-`next_load` existiert in Python und TypeScript. Wie stellt man sicher, dass beide gleich
-rechnen? Mit einer **gemeinsamen Testdatei** `backend/tests/fixtures/autoreg_cases.json`:
-
-```json
-{"fn": "next_load", "args": [80, 8, 3, 6, 2, 2.5], "expected": 87.5}
-```
-
-Python (`test_autoreg_fixture`) und TypeScript (`autoreg.test.ts`, mit **Vitest**) lesen beide
-dieselbe Datei. Rechnet eine Seite anders, schlägt ihr Test fehl. Dieses Muster heißt
-*Golden Files* oder *Contract Tests*.
-
-### 12.5 End-to-End-Tests im echten Browser
-
-Unit-Tests haben zwei echte Bugs **nicht** gefunden (Kap. 19). Erst ein Test mit
-**Playwright** – ein ferngesteuerter Chrome, der wie ein Mensch klickt – hat sie gezeigt:
+Unit-Tests haben in der Geschichte dieses Projekts mehrere echte Bugs **nicht** gefunden
+(Kapitel 20). Ein Test mit **Playwright** steuert einen echten Chrome in Handygröße und klickt
+wie ein Mensch:
 
 ```js
-await p.getByLabel('Setup-Token').fill('e2e-token-123456');
-await p.getByRole('button', { name: 'Konto anlegen' }).click();
-await p.getByText('Sicherheit zuerst').waitFor();
+await p.getByLabel("kg", { exact: true }).first().fill("80");
+await p.getByRole("button", { name: "Satz erledigt" }).first().click();
+const next = await kg.nth(1).inputValue();
+if (next !== "85") throw new Error("autoreg expected 85, got " + next);
 ```
 
-Beachte: `getByRole`/`getByLabel` suchen Elemente **so, wie ein Screenreader sie sieht**.
-Wenn der Test ein Element nicht findet, hat oft auch ein blinder Nutzer ein Problem →
-E2E-Tests verbessern nebenbei die Barrierefreiheit.
+Er prüft unter anderem:
+- Onboarding und Autoregulation,
+- Daten nach dem Neuladen,
+- **Offline-Betrieb** (`context.setOffline(true)`),
+- die Tab-Sperre,
+- Backup, Löschen und Wiederherstellen,
+- dass **keine Konsolen- oder CSP-Fehler** auftreten.
+
+`getByRole` und `getByLabel` suchen Elemente so, wie ein Screenreader sie sieht. Findet der
+Test ein Element nicht, hat oft auch ein blinder Nutzer ein Problem. E2E-Tests verbessern so
+nebenbei die Barrierefreiheit.
 
 **Testpyramide:** viele schnelle Unit-Tests, einige Integrationstests, wenige langsame E2E-Tests.
 
-### 12.6 Continuous Integration
+---
 
-`.github/workflows/ci.yml` lässt bei jedem Push auf GitHub alle Tests, den Linter (`ruff`) und
-den Frontend-Build laufen. Grüner Haken = alles ok. So merkst du sofort, wenn eine Änderung
-etwas kaputt macht – auch wenn du vergessen hast, lokal zu testen.
+## 14. Portieren mit Golden-Master
+
+Das ist vielleicht die wertvollste Technik in diesem Projekt.
+
+### 14.1 Das Problem
+
+~2000 Zeilen Python (Algorithmen + Services) sollten nach TypeScript. Diese Logik entscheidet
+über Gewichte, Blocklängen und Volumen. Ein kleiner Unterschied, etwa beim Runden, würde
+niemandem auffallen, würde aber monatelang falsche Vorgaben erzeugen. Wie beweist man, dass die
+neue Version **exakt** dasselbe tut?
+
+### 14.2 Die Lösung: Verhalten aufzeichnen und abspielen
+
+**Golden Master** (auch *Characterization Test* oder *Snapshot Test*) heißt: Man lässt die
+alte, vertrauenswürdige Version laufen, zeichnet alle Ein- und Ausgaben auf, spielt dieselben
+Eingaben gegen die neue Version ab und vergleicht die Ausgaben.
+
+1. **Aufzeichnen** (`tools/make_reference_scenario.py`, lief gegen den Python-Code):
+   - Ein **virtueller Sportler** mit „wahrer“ Maximalkraft, die langsam steigt, und
+     sinkendem Körpergewicht trainiert 16 Wochen.
+   - Er macht täglich einen Check-in, wiegt sich (meistens), fragt „Heute“ ab, startet die
+     vorgeschlagene Einheit und loggt Sätze passend zu seiner wahren Kraft (mit Zufall).
+   - Er schließt Einheiten ab, bricht manchmal ab, korrigiert Sätze und ändert das Profil.
+   - Es gibt auch absichtlich **falsche** Aufrufe, deren Fehler ebenfalls übereinstimmen müssen.
+   - **Feste Uhr und feste IDs:** `utcnow` und `uuid4` werden ersetzt, damit alles
+     reproduzierbar ist.
+   - Ergebnis: 1244 Aufrufe mit exakten Ein- und Ausgaben in `fixtures/scenario.json`.
+     Darin stecken 3 komplette Trainingsblöcke mit Testwochen und Volumen-Rekalibrierung.
+
+2. **Abspielen** (`scenario.test.ts`): Jeder Aufruf geht durch den TypeScript-Router, mit
+   derselben festen Uhr. Jede Ausgabe muss bis auf winzige Gleitkomma-Toleranz gleich sein.
+   Bei einem Unterschied meldet der Test den genauen Pfad:
+
+   ```
+   op #243 progress 2026-02-01: $.strength.e1rm:back_squat.points.2.value: 101.4 !== 101.3
+   ```
+
+3. **Abdeckung prüfen:** Kommen alle Einheitentypen vor? Alle Benchmarks? Blockabschlüsse?
+   Fehlerfälle? Ein Golden Master ist nur so gut wie das Szenario, das ihn erzeugt.
+
+### 14.3 Was der Test gefunden hat
+
+Beim ersten Durchlauf stimmten 120 Aufrufe, dann kam ein Unterschied. Die Ursache war ein Fehler
+im *Generator*, nicht im Port: Er hatte das Backend direkt aufgerufen, an der Validierung
+vorbei, und dabei einen unmöglichen RIR-Wert von 11 erzeugt. Die TypeScript-Version lehnte ihn
+korrekt ab. **Lektion:** Testdaten müssen denselben Regeln folgen wie echte Daten.
+
+Beim zweiten Durchlauf stimmten 242 Aufrufe, dann kam `101.4 !== 101.3`, ein echter
+Rundungsfehler im Port. Die ganze Geschichte steht in Kapitel 20, Bug #7. Danach stimmten alle
+1244.
+
+### 14.4 Python-Semantik nachbauen
+
+Damit TypeScript exakt wie Python rechnet, braucht es ein paar Hilfsfunktionen (`num.ts`):
+
+| Python | Problem in JavaScript | Lösung |
+|---|---|---|
+| `round(x, n)` | rundet „half to even“ (`round(2.5) == 2`), `Math.round` rundet „half up“ | `pyRound` |
+| `statistics.fmean` | exakte Summe, `+` summiert Rundungsfehler auf | kompensierte Summe (`fsum`) |
+| `a // b` | Ganzzahldivision rundet nach unten, auch bei negativen Zahlen | `Math.floor(a / b)` |
+| `int(x)` | schneidet ab | `Math.trunc(x)` |
+| `sorted([(date, w), …])` | Tupel-Vergleich | eigener Vergleich |
+| `max(xs, key=…)` | erstes Maximum | Schleife mit `>` (nicht `>=`) |
+| `f"{x:+.1f}"` | Vorzeichen, auch bei `-0.0` | `signed1` |
+
+Zusätzlich vergleicht ein Test `pyRound` mit **4000 Fällen**, die echtes Python berechnet hat.
+
+> **Lektion:** „Gleiche Formel“ heißt nicht „gleiches Ergebnis“. Runden, Ganzzahldivision,
+> Sortierung, Datum und Zeitzonen unterscheiden sich zwischen Sprachen. Ohne Golden Master
+> hätte niemand den Rundungsfehler je bemerkt.
+
+### 14.5 Wann du diese Technik brauchst
+
+- beim Umschreiben in eine andere Sprache,
+- beim Refactoring von Code ohne Tests („Legacy Code“). Erst den Golden Master aufnehmen,
+  dann umbauen.
+- bei Optimierungen („schneller, aber gleiches Ergebnis“).
 
 ---
 
-## 13. Frontend-Grundlagen
+## 15. Frontend-Grundlagen
 
-### 13.1 Komponenten
+### 15.1 Komponenten
 
-Eine Preact/React-Komponente ist eine Funktion, die beschreibt, **wie die UI für einen
+Eine Preact- oder React-Komponente ist eine Funktion, die beschreibt, **wie die UI für einen
 bestimmten Zustand aussieht**:
 
 ```tsx
@@ -1186,30 +1169,28 @@ export function Seg<T extends string | number>({ value, options, onChange, label
 }
 ```
 
-- **JSX**: HTML-artige Syntax in JavaScript. Wird beim Build zu Funktionsaufrufen.
-- **Props**: Eingaben der Komponente (`value`, `options`, …).
-- **Generics** `<T extends string | number>`: Die Komponente funktioniert für Strings *und*
-  Zahlen, und TypeScript prüft, dass `onChange` den richtigen Typ bekommt.
+- **JSX** ist HTML-artige Syntax in JavaScript. Beim Build wird sie zu Funktionsaufrufen.
+- **Props** sind die Eingaben der Komponente.
+- **Generics** (`<T extends string | number>`): Die Komponente funktioniert für Strings *und*
+  Zahlen typsicher.
 - **Daten fließen nach unten (Props), Ereignisse nach oben (Callbacks wie `onChange`).**
-  Das ist das wichtigste Muster in React/Preact.
-- `aria-pressed`, `role`, `aria-label`: Barrierefreiheit. Screenreader sagen „Taste 3,
-  gedrückt". Gleichzeitig nutzt das CSS `[aria-pressed="true"]` fürs Styling – eine Quelle
-  der Wahrheit für Optik und Semantik.
+  Das ist das wichtigste Muster in React und Preact.
+- `aria-pressed`, `role` und `aria-label` sorgen für Barrierefreiheit. Gleichzeitig stylt das
+  CSS `[aria-pressed="true"]`. So gibt es eine Quelle der Wahrheit für Optik und Semantik.
 
-### 13.2 Zustand mit Hooks
+### 15.2 Zustand mit Hooks
 
 ```tsx
 const [t, setT] = useState<Today | null>(cacheGet("today"));
 useEffect(() => { void load(); }, []);
 ```
 
-- `useState`: Ein Wert, der beim Ändern (`setT`) ein Neu-Rendern auslöst.
-- `useEffect(fn, [])`: Code, der **nach** dem Rendern läuft. Das leere Array `[]` heißt: nur
-  einmal beim ersten Anzeigen. Ideal zum Laden von Daten.
-- **Stale-while-revalidate:** Der Startwert kommt aus dem Cache (sofortige Anzeige, auch
-  offline), dann wird frisch geladen und ersetzt. Die App fühlt sich so blitzschnell an.
+- `useState` hält einen Wert. Eine Änderung über `setT` löst ein Neu-Rendern aus.
+- `useEffect(fn, [])` führt Code **nach** dem Rendern aus. `[]` heißt: nur einmal.
+- **Stale-while-revalidate:** Der Startwert kommt aus dem Cache und wird sofort angezeigt,
+  dann wird frisch geladen.
 
-Eigene Hooks kapseln wiederverwendbare Logik:
+Eigene Hooks kapseln wiederverwendbare Logik, inklusive Aufräumen:
 
 ```tsx
 function useTick(active: boolean, ms = 250) {
@@ -1217,176 +1198,102 @@ function useTick(active: boolean, ms = 250) {
   useEffect(() => {
     if (!active) return;
     const id = setInterval(() => set((x) => x + 1), ms);
-    return () => clearInterval(id);        // Aufräumen!
+    return () => clearInterval(id);        // Cleanup!
   }, [active, ms]);
 }
 ```
 
-Die Funktion, die `useEffect` zurückgibt, ist das **Cleanup**. Ohne `clearInterval` würden
-Timer weiterlaufen, nachdem die Komponente verschwunden ist (*Memory Leak*).
+**Timer-Detail:** Der Pausentimer speichert den **Endzeitpunkt**
+(`restUntil = Date.now() + rest * 1000`), nicht „noch 90 Sekunden“. Intervalle in Browsern sind
+unzuverlässig, gerade wenn das Handy die App pausiert.
 
-**Wichtiges Detail für Timer:** Der Pausentimer speichert nicht „noch 90 Sekunden", sondern
-den **Endzeitpunkt** (`restUntil = Date.now() + 90000`). Die Anzeige berechnet die Restzeit
-bei jedem Tick neu. So stimmt der Timer auch, wenn das Handy die App kurz pausiert oder du
-neu lädst – Intervalle in Browsern sind nicht zuverlässig.
-
-### 13.3 Routing ohne Bibliothek
+### 15.3 Start der App
 
 ```tsx
-function readRoute(): Route {
-  const h = location.hash.replace("#/", "") as Route;
-  return ["today", "plan", ...].includes(h) ? h : "today";
-}
-window.addEventListener("hashchange", onHash);
+useEffect(() => {
+  ready()                                    // sql.js laden, DB öffnen, migrieren
+    .then(() => api("GET", "/api/profile"))
+    .then((p) => setOnboarded(p.onboarded))
+    .catch((e) => setBootErr(e));            // z. B. zweiter Tab, privater Modus
+}, []);
 ```
 
-Bei fünf Seiten reicht Hash-Routing (`/#/plan`). Der Zurück-Button des Browsers funktioniert
-automatisch. Bibliotheken wie `preact-router` lohnen sich erst bei verschachtelten Routen
-und Parametern.
+Dann folgt ein einfacher „Wasserfall“ von Bedingungen:
+1. Fehler → Fehlerseite.
+2. Noch nicht eingerichtet → Onboarding.
+3. Sonst → die App.
 
-### 13.4 Auth-Gate
+`ready()` merkt sich sein Promise (`booting ??= boot()`). Egal wie oft es aufgerufen wird, die
+Datenbank wird nur einmal geöffnet. Das ist ein simples Singleton-Muster.
 
-```tsx
-if (!auth) return <Lade… />;
-if (!auth.authenticated) return <AuthView ... />;
-if (!onboarded) return <Onboarding ... />;
-return <main>…App…</main>;
-```
+### 15.4 Routing ohne Bibliothek
 
-Ein simpler „Wasserfall" von Bedingungen: Nur wer angemeldet *und* eingerichtet ist, sieht die
-App. Jede API-Antwort mit 401 löst das Event `mfp:unauthorized` aus → zurück zum Login.
+Bei fünf Seiten reicht Hash-Routing (`#/plan`), und der Zurück-Button funktioniert automatisch.
+Hash-Routing hat einen weiteren Vorteil: Es funktioniert in jedem Unterordner
+(`/MyFitnessPal/#/plan`), ohne Server-Konfiguration.
 
-### 13.5 TypeScript-Typen als Vertrag
+### 15.5 TypeScript-Typen als Vertrag
 
-`frontend/src/lib/types.ts` beschreibt die Form der API-Antworten. Wenn das Backend z. B. ein
-Feld umbenennt, kann man es hier ändern, und der TypeScript-Compiler zeigt **jede** Stelle, die
-angepasst werden muss. Das ist der größte praktische Nutzen von TypeScript.
-
-(Ausbaustufe: Typen automatisch aus dem Backend generieren, z. B. aus dem OpenAPI-Schema.)
+`lib/types.ts` beschreibt die Form der Daten. Ändert man ein Feld, zeigt der Compiler **jede**
+Stelle, die angepasst werden muss. Der Planer (`planner.ts`) nutzt dieselben Typen (`Block`,
+`Prescription`) wie die UI. Logik und Oberfläche können so nicht auseinanderlaufen.
 
 ---
 
-## 14. Offline-First
+## 16. Der Workout-Screen
 
-Datei: `frontend/src/lib/api.ts` und `lib/store.ts`.
+Datei: `views/Workout.tsx`, die komplexeste Komponente.
 
-### 14.1 Das Problem
-
-Im Gym-Keller ist oft kein Netz. Würde jeder Satz direkt per `fetch` gespeichert, wären Daten
-weg oder die App würde hängen.
-
-### 14.2 Die Lösung: Outbox-Muster
-
-```ts
-export function enqueue(method, url, body) {
-  const items = load();                       // aus localStorage
-  const idx = items.findIndex((i) => i.method === method && i.url === url && method === "PUT");
-  const item = { id: crypto.randomUUID(), method, url, body, tries: 0 };
-  if (idx >= 0) items[idx] = item; else items.push(item);
-  save(items);
-  return flush();
-}
-```
-
-1. Jeder Schreibvorgang landet **zuerst** in einer Warteschlange in `localStorage`
-   (überlebt Neuladen und App-Neustart).
-2. `flush()` arbeitet sie **in Reihenfolge** ab. Die Reihenfolge ist wichtig: „Satz speichern"
-   muss vor „Einheit abschließen" beim Server ankommen.
-3. **Zusammenfassen:** Wird derselbe Satz zweimal bearbeitet, wird der alte PUT ersetzt.
-   Das geht nur, weil PUT idempotent ist (gleiche URL, gleicher Satz).
-4. Fehlerbehandlung unterscheidet:
-   - **Netzwerk-/Serverfehler (5xx)** → später nochmal versuchen.
-   - **Dauerhafte Fehler (4xx, z. B. Validierung)** → verwerfen und Nutzer informieren
-     (sonst blockiert ein kaputter Eintrag die Schlange für immer).
-5. Neue Versuche bei: `online`-Event, App wieder sichtbar, alle 20 s.
-
-### 14.3 Lokaler Zustand des Workouts
-
-`store.ts` speichert das komplette laufende Workout (`ActiveWorkout`) in `localStorage`:
-Vorgabe, geloggte Sätze, Entwürfe, gewählte Varianten, Pausenende. Wenn das Handy die App
-beendet (passiert auf Android häufig), geht beim Wiederöffnen nichts verloren.
-
-### 14.4 Warum muss `autoreg.ts` im Frontend existieren?
-
-Weil das nächste Gewicht **sofort** nach dem Satz angezeigt werden soll – auch offline. Der
-Server rechnet beim Abschluss alles noch einmal „offiziell" (Kalman-Update). Logik doppelt zu
-haben ist ein Risiko (Kap. 12.4 zeigt, wie man es beherrscht).
-
-### 14.5 Erkenntnis
-
-> Offline-Fähigkeit muss man **von Anfang an** einplanen: Client-IDs (UUID), idempotente
-> Endpunkte, geordnete Warteschlange, lokaler Zustand. Nachträglich einbauen ist sehr schwer.
-
----
-
-## 15. Der Workout-Screen
-
-Datei: `frontend/src/views/Workout.tsx` – die komplexeste Komponente. Hier ein paar Muster.
-
-### 15.1 Unveränderliche Updates
+### 16.1 Unveränderliche Updates
 
 ```tsx
 const update = (fn: (x: ActiveWorkout) => void) => {
   const next: ActiveWorkout = structuredClone(a);   // tiefe Kopie
   fn(next);                                         // Kopie verändern
-  saveActive(next);                                 // persistieren
+  saveActive(next);                                 // in localStorage sichern
   setA(next);                                       // neu rendern
 };
-
-update((x) => { x.logged[key] = row; });
 ```
 
-Preact erkennt Änderungen am **Objekt-Wechsel**. Würde man `a` direkt verändern und
-`setA(a)` aufrufen, wäre es dasselbe Objekt → kein Neu-Rendern. `structuredClone` + Mutation
-der Kopie ist ein einfacher, gut lesbarer Weg. (Bibliotheken wie Immer machen dasselbe eleganter.)
+Preact erkennt Änderungen am **Wechsel des Objekts**. Würde man `a` direkt verändern, wäre es
+dasselbe Objekt, und es gäbe kein Neu-Rendern. `update` ist außerdem der **eine** Ort, an dem
+gespeichert wird. Man kann `saveActive` also nicht vergessen.
 
-Gleichzeitig ist `update` der **eine** Ort, an dem gespeichert wird. Man kann nicht vergessen,
-`saveActive` aufzurufen.
-
-### 15.2 Abgeleiteter Zustand
+### 16.2 Abgeleiteter Zustand
 
 ```tsx
 const blockDone = (b: Block) => b.sets.every((s, i) => s.type === "warmup" || a.logged[k(b.key, i)]);
-const doneCount = p.blocks.filter(blockDone).length;
 ```
 
-„Ist der Block fertig?" wird **berechnet**, nicht gespeichert. Faustregel: Speichere so wenig
-wie möglich; alles, was sich aus anderem Zustand ableiten lässt, berechne. Sonst können zwei
-Wahrheiten auseinanderlaufen.
+„Ist der Block fertig?“ wird **berechnet**, nicht gespeichert. Faustregel: Speichere so wenig
+wie möglich. Alles, was sich ableiten lässt, berechnest du, sonst laufen zwei Wahrheiten
+auseinander.
 
-### 15.3 Werte-Priorität beim Anzeigen
+### 16.3 Werte-Priorität mit `??`
 
 ```tsx
-const v: Draft = {
-  load: logged?.load_kg ?? draft?.load ?? s.load ?? (b.kind === "loaded" ? prevLoad : null),
-  ...
-};
+load: logged?.load_kg ?? draft?.load ?? s.load ?? (b.kind === "loaded" ? prevLoad : null),
 ```
 
-Der `??`-Operator (*nullish coalescing*) nimmt den ersten Wert, der nicht `null`/`undefined`
-ist: erst das Geloggte, dann ein Entwurf (inkl. Autoregulations-Vorschlag), dann die Vorgabe,
-dann das Gewicht des vorigen Satzes. Eine Zeile, die eine ganze Prioritätenliste ausdrückt.
+Der Reihe nach gewinnt: zuerst das Geloggte, dann der Entwurf (inklusive
+Autoregulations-Vorschlag), dann die Vorgabe, dann das Gewicht des vorigen Satzes. Eine Zeile
+drückt eine ganze Prioritätenliste aus.
 
-### 15.4 Supersätze steuern
+### 16.4 Browser-APIs für gute UX
 
-Nach einem Satz in Block A1 springt die App zu A2 (Partner mit gleichem `superset`-Buchstaben)
-mit nur 20 s Pause, danach zurück zu A1 mit voller Pause. Das ist eine kleine
-Zustandsmaschine in `logSet()`. **UX-Logik gehört oft genau dorthin, wo das Ereignis passiert.**
+- `navigator.vibrate([120, 80, 120])` vibriert am Pausenende.
+- `AudioContext` + Oszillator erzeugt einen Piepton ohne Audiodatei.
+- `navigator.wakeLock.request("screen")` hält den Bildschirm beim Training an.
 
-### 15.5 Browser-APIs für gute UX
-
-- `navigator.vibrate([120, 80, 120])` – Vibration am Pausenende.
-- `AudioContext` + Oszillator – Piepton ohne Audiodatei.
-- `navigator.wakeLock.request("screen")` – Bildschirm bleibt beim Training an.
-
-Alle in `try/catch`, weil nicht jeder Browser sie kann (iOS z. B. kein Vibrate).
-**Progressive Enhancement:** Die App funktioniert ohne, ist aber mit besser.
+Alle Aufrufe stehen in `try/catch`, weil nicht jeder Browser sie kann. Das nennt man
+**Progressive Enhancement**: Die App funktioniert ohne diese Funktionen, ist mit ihnen aber
+besser.
 
 ---
 
-## 16. Design-System & Diagramme
+## 17. Design-System & Diagramme
 
-### 16.1 CSS Custom Properties
+### 17.1 CSS Custom Properties
 
 ```css
 :root {
@@ -1397,29 +1304,19 @@ Alle in `try/catch`, weil nicht jeder Browser sie kann (iOS z. B. kein Vibrate).
   --grad: linear-gradient(135deg, #6d28d9 0%, #9f1239 100%);
   --tap: 48px;
 }
-.btn { min-height: var(--tap); background: var(--surface-2); }
 ```
 
-Alle Farben und Maße als **Variablen** an einer Stelle. Theme ändern = 10 Zeilen ändern. Das
-ist der Kern jedes Design-Systems.
+Alle Farben und Maße stehen als **Variablen** an einer Stelle. Das ist der Kern jedes
+Design-Systems. Bewusste Entscheidungen:
+- **Mindestens 48 px** für alles Antippbare (verschwitzte Finger im Gym).
+- **Dunkle Flächen in Stufen** statt Schatten.
+- `env(safe-area-inset-bottom)` für die iPhone-Gestenleiste.
+- `font-variant-numeric: tabular-nums`, damit Timer nicht „zittern“.
+- `@media (prefers-reduced-motion)` respektiert die Systemeinstellung.
 
-Bewusste Entscheidungen:
-- **Mindestgröße 48 px** für alles Antippbare (Android/Apple-Richtlinien; verschwitzte Finger im Gym).
-- **Dunkle Flächen in Stufen** (`--bg` → `--surface` → `--surface-2` → `--surface-3`) statt
-  Schatten – in dunklen Themes funktioniert Tiefe über Helligkeit.
-- `env(safe-area-inset-bottom)` – Platz für die Gestenleiste am iPhone.
-- `font-variant-numeric: tabular-nums` – Ziffern gleich breit, Timer „zittern" nicht.
-- `@media (prefers-reduced-motion)` – Animationen aus, wenn der Nutzer das im System will.
-
-### 16.2 Utility-Klassen
-
-`.row`, `.stack`, `.grow`, `.muted` – kleine, wiederverwendbare Klassen für Layout. Das ist
-eine Mini-Version dessen, was Tailwind CSS im großen Stil macht.
-
-### 16.3 Ein Liniendiagramm selbst bauen
+### 17.2 Ein Liniendiagramm selbst bauen
 
 `components/ui.tsx` → `LineChart`. Ein Diagramm ist im Kern **Koordinatentransformation**:
-Datenwerte → Pixel.
 
 ```tsx
 const x = (d: string) => PL + ((+new Date(d) - t0) / (t1 - t0)) * (W - PL - PR);
@@ -1427,385 +1324,298 @@ const y = (v: number) => PT + (1 - (v - y0) / (y1 - y0)) * (height - PT - PB);
 ```
 
 - `(v - y0) / (y1 - y0)` normiert einen Wert auf 0…1.
-- `1 - …` dreht die Achse um (in SVG wächst y nach **unten**).
-- `PL, PR, PT, PB` sind Ränder für Achsenbeschriftung.
-
-Die Linie ist ein SVG-Pfad: `M x1,y1 L x2,y2 L x3,y3 …` (M = move to, L = line to).
-Das Unsicherheitsband ist ein geschlossener Pfad: obere Kante hin, untere Kante rückwärts, `Z`.
-
-**„Schöne" Achsenwerte** (`niceTicks`): Statt 83,7 / 91,2 / 98,7 will man 80 / 90 / 100. Man
-nimmt die Größenordnung (`10 ** floor(log10(span/n))`) und wählt den kleinsten Schritt aus
-1, 2, 2,5, 5, 10 × Größenordnung, der zu höchstens n+1 Ticks führt.
-
-**Interaktion:** Bei Fingerbewegung wird der nächstgelegene Datumspunkt gesucht und oben als
-Text angezeigt (statt eines Tooltips, der unter dem Finger verschwinden würde).
-
-**Farben** wurden mit einem Validator auf Farbenblindheit (CVD) und Kontrast gegen den
-dunklen Hintergrund geprüft. Lila `#9b7cf0` und Rot `#f43f5e` sind auch für Menschen mit
-Rot-Grün-Schwäche unterscheidbar. Bei zwei Reihen gibt es eine Legende und unterschiedliche
-Formen (Punkte vs. Linie), damit Farbe nicht das einzige Unterscheidungsmerkmal ist.
+- `1 - …` dreht die Achse um, denn in SVG wächst y nach **unten**.
+- Die Linie ist ein SVG-Pfad: `M x1,y1 L x2,y2 …`. Das Unsicherheitsband ist ein
+  geschlossener Pfad: oben hin, unten zurück, `Z`.
+- **„Schöne“ Achsenwerte** (`niceTicks`): Die App wählt den kleinsten Schritt aus
+  1/2/2,5/5/10 × Größenordnung, sodass man 80/90/100 statt 83,7/91,2 bekommt.
+- **Farben** sind auf Farbenblindheit und Kontrast geprüft. Zusätzlich unterscheiden sich die
+  Serien in der Form (Punkte vs. Linie), damit Farbe nicht das einzige Merkmal ist.
 
 ---
 
-## 17. PWA: Manifest & Service Worker
+## 18. PWA: Manifest & Service Worker
 
-### 17.1 Was macht eine Web-App zur „App"?
+### 18.1 Was macht eine Web-App zur „App“?
 
-Drei Dinge:
 1. **HTTPS** (oder `localhost`).
 2. **Web-App-Manifest** (`public/manifest.webmanifest`): Name, Icons, Farben,
-   `"display": "standalone"` (ohne Browser-Leiste).
-3. **Service Worker** (`public/sw.js`): ein Skript, das zwischen App und Netzwerk sitzt.
+   `"display": "standalone"`.
+3. **Service Worker** (`public/sw.js`): ein Skript zwischen App und Netzwerk.
 
-Dann bietet der Browser „Zum Startbildschirm hinzufügen" an.
+### 18.2 Relative Pfade
 
-**Maskable Icon:** Android schneidet Icons in Kreise/Formen zu. Das „maskable" Icon hat
-deshalb 12 % Rand, damit nichts Wichtiges abgeschnitten wird.
+Auf GitHub Pages liegt die App unter `/MyFitnessPal/`, nicht unter `/`. Deshalb ist **alles
+relativ**:
+- `base: "./"` in `vite.config.ts`,
+- `"start_url": "./"` im Manifest,
+- `register("./sw.js")`,
+- im Service Worker: `const BASE = new URL("./", self.location).pathname`.
 
-### 17.2 Caching-Strategien im Service Worker
+So läuft dieselbe Build-Ausgabe unter jeder Adresse.
 
-```js
-self.addEventListener("fetch", (e) => {
-  if (url.pathname.startsWith("/api/")) return;          // 1. API: nie cachen
-  if (req.mode === "navigate") { /* network-first */ }   // 2. index.html
-  if (url.pathname.startsWith("/assets/")) { /* cache-first */ }  // 3. JS/CSS
-});
-```
+### 18.3 Caching-Strategien
 
 | Ressource | Strategie | Warum |
 |---|---|---|
-| `/api/*` | gar nicht | private Daten; die App hat ihre eigene Offline-Logik |
-| `index.html` | **network-first**, Fallback Cache | immer die neueste Version, offline die letzte |
-| `/assets/*` | **cache-first** | Dateinamen enthalten einen Hash → ändern sich nie |
+| Navigation (`index.html`) | **network-first**, Fallback Cache | neueste Version, offline die letzte |
+| `assets/*` (JS, CSS, **WASM**) | **cache-first** | Dateinamen enthalten einen Hash, sie ändern sich nie |
+| Trainingsdaten | gar nicht im SW | liegen in IndexedDB |
 
-Diese Kombination löst das berüchtigte „Nutzer sieht ewig die alte Version"-Problem vieler PWAs:
-Neue `index.html` → verweist auf neue Asset-Hashes → werden geladen.
+Diese Kombination löst das berüchtigte „Nutzer sieht ewig die alte Version“-Problem. Wird die
+`index.html` neu geladen, verweist sie auf die neuen Asset-Hashes.
 
-**Lebenszyklus:** `install` (Dateien vorab cachen) → `activate` (alte Caches löschen) → `fetch`.
-`skipWaiting()` + `clients.claim()` lassen den neuen Service Worker sofort übernehmen.
+### 18.4 Secure Context
 
-### 17.3 Secure Context
-
-Manche APIs (`crypto.randomUUID`, Service Worker, Wake Lock) gibt es nur auf HTTPS oder
-`localhost`. Deshalb läuft die App im LAN per `http://192.168.x.y` **nicht** vollständig –
-man braucht HTTPS (Tunnel/Tailscale) oder `localhost`.
+`crypto.randomUUID`, Service Worker, Wake Lock und `storage.persist` gibt es nur über HTTPS
+oder `localhost`. Deshalb funktioniert die App im WLAN unter `http://192.168…` nicht vollständig.
 
 ---
 
-## 18. Docker & Deployment
+## 19. Veröffentlichen
 
-### 18.1 Multi-Stage-Dockerfile
+### 19.1 Statisches Hosting
 
-```dockerfile
-FROM node:22-alpine AS web          # Stufe 1: Frontend bauen
-RUN npm ci && npm run build && npx vitest run
+`npm run build` erzeugt in `frontend/dist/` alles, was nötig ist: `index.html`, gehashte
+JS-, CSS- und WASM-Dateien, Icons, Manifest und Service Worker. Diese Dateien kann *jeder*
+Webspace ausliefern. Es gibt keine Datenbank, keine Laufzeitumgebung und keine Konfiguration.
 
-FROM python:3.12-slim AS app        # Stufe 2: schlankes Laufzeit-Image
-COPY backend/app ./app
-COPY --from=web /web/dist ./static  # nur das Ergebnis übernehmen
-USER mfp
-```
+### 19.2 GitHub Actions
 
-Node.js wird nur zum **Bauen** gebraucht. Im fertigen Image ist es nicht enthalten → kleiner,
-weniger Angriffsfläche. Die Tests laufen beim Bauen mit; schlagen sie fehl, entsteht kein Image.
+`.github/workflows/deploy.yml`: Bei jedem Push auf `main` führt die Pipeline nacheinander aus:
 
-`npm ci` statt `npm install`: installiert **exakt** die Versionen aus `package-lock.json`.
-Reproduzierbare Builds sind die Grundlage von Supply-Chain-Sicherheit.
+1. `npm ci`: exakt die gesperrten Versionen installieren.
+2. `npm test`: Wenn ein Test fehlschlägt, wird **nichts** veröffentlicht.
+3. `npm run build`.
+4. `upload-pages-artifact` und `deploy-pages`.
 
-**Reihenfolge für Caching:** Erst `package.json` kopieren und installieren, *dann* den Code.
-Docker cacht jede Schicht; ändert sich nur Code, muss `npm ci` nicht neu laufen.
+Das ist **Continuous Deployment**: Jede grüne Änderung ist Minuten später auf dem Handy.
 
-### 18.2 Container härten (docker-compose.yml)
+Zwei Details:
+- `permissions:` gibt jedem Job nur die Rechte, die er braucht (`pages: write` nur fürs
+  Deployment). Das ist **Least Privilege**, auch in der CI.
+- `if: ${{ !github.event.repository.private || vars.DEPLOY_PAGES == 'true' }}` sorgt dafür,
+  dass der Workflow bei einem privaten Repo ohne Pages-Plan nicht bei jedem Push rot wird.
 
-```yaml
-user: 10001 (im Dockerfile)   # nicht root
-read_only: true               # Dateisystem schreibgeschützt (außer /data, /tmp)
-cap_drop: [ALL]               # keine Linux-Sonderrechte
-security_opt: ["no-new-privileges:true"]
-mem_limit: 512m
-networks: [internal]          # internal: true → kein Internetzugang
-```
-
-Jede Zeile verkleinert, was ein Angreifer nach einer erfolgreichen Lücke tun könnte. Das
-Prinzip heißt **Least Privilege**: Jede Komponente bekommt genau die Rechte, die sie braucht.
-
-### 18.3 Tunnel: Warum überhaupt?
-
-Ein Mobilfunkrouter hat meist keine öffentliche IPv4-Adresse (**CGNAT**: viele Kunden teilen
-sich eine). Von außen kann niemand eine Verbindung *zu* dir aufbauen. Ein Tunnel dreht die
-Richtung um: Der Pi baut eine **ausgehende** Verbindung zu Cloudflare/Tailscale auf, und
-Anfragen kommen über diese bestehende Verbindung zurück. Nebeneffekt: Am Router ist kein Port
-offen – sicherer als klassische Portfreigabe.
-
-### 18.4 Backups richtig machen
-
-Eine SQLite-Datei im laufenden Betrieb einfach zu kopieren kann eine **kaputte** Kopie ergeben
-(mitten in einem Schreibvorgang; WAL-Datei nicht dabei). Richtig ist die **Backup-API**:
-
-```python
-src = sqlite3.connect("/data/myfintesspal.sqlite3")
-dst = sqlite3.connect(p)
-src.backup(dst)
-```
-
-`deploy/backup.sh` macht das, prüft die Kopie mit `PRAGMA integrity_check`, komprimiert,
-verschlüsselt optional mit `age`, löscht Backups älter als 30 Tage. Ein `systemd`-Timer
-führt es täglich aus.
-
-> **Ein Backup, dessen Wiederherstellung du nie getestet hast, ist kein Backup.**
-> Probiere `deploy/restore.sh` einmal aus.
+Daneben läuft `.github/workflows/ci.yml` bei jedem Push und Pull Request (Tests, Build,
+`npm audit`).
 
 ---
 
-## 19. Debugging-Geschichten
+## 20. Debugging-Geschichten
 
-Die wertvollsten Lektionen kommen aus Fehlern. Hier die echten Bugs aus der Entstehung – mit
-der Methode, wie sie gefunden wurden.
+Die wertvollsten Lektionen kommen aus Fehlern. Hier sind die echten Bugs aus der Entstehung,
+jeweils mit der Methode, wie sie gefunden wurden. Bug #1, #2 und #4 stammen aus der
+Server-Version, die Lektionen gelten aber allgemein.
 
-### Bug #1: SQLite und Threads
+### Bug #1: SQLite und Threads (Server-Version)
 
-**Symptom:** Alle Unit- und API-Tests grün. Im echten Browser: Nach „Einheit abschließen" kam
-„Offline gespeichert", obwohl der Server lief.
+**Symptom:** Alle Tests waren grün. Im echten Browser kam nach „Einheit abschließen“ trotzdem
+„Offline gespeichert“, obwohl der Server lief.
+**Ursache:** FastAPI führt Funktionen in einem Threadpool aus. Die Datenbankverbindung wurde in
+einem Thread geöffnet und in einem anderen benutzt, und Pythons `sqlite3` verbietet das.
+**Lektion:** Die Tests liefen zufällig im selben Thread und haben den Fehler verdeckt.
+**Teste auch unter realen Bedingungen.**
 
-**Vorgehen:**
-1. Hypothese „Netzwerk" → Outbox-Inhalt ausgeben: Einträge hatten `tries: 0` – wurden also
-   gar nicht erst versucht (→ das war Bug #2).
-2. Server-Log lesen: `sqlite3.ProgrammingError: SQLite objects created in a thread can only be used in that same thread.`
-
-**Ursache:** FastAPI führt normale (nicht-`async`) Funktionen in einem **Threadpool** aus. Die
-Dependency `get_conn` (öffnet Verbindung) und der Endpunkt (nutzt sie) können in
-**verschiedenen** Threads laufen. Python's `sqlite3` verbietet das standardmäßig.
-
-**Fix:** `check_same_thread=False`. Sicher, weil jede Verbindung nur zu genau einem Request
-gehört und nie *gleichzeitig* benutzt wird – nur nacheinander von verschiedenen Threads.
-
-**Lektion:** Tests mit `TestClient` liefen zufällig im selben Thread und haben den Fehler
-verdeckt. **Teste auch unter realen Bedingungen** (echter Server, echter Browser).
-
-### Bug #2: Die Outbox, die sich selbst blockiert
-
-**Symptom:** Outbox-Einträge wurden nie gesendet.
-
-**Ursprünglicher Code:**
+### Bug #2: Die Warteschlange, die sich selbst blockiert (Server-Version)
 
 ```ts
 flushing = (async () => {
-  try {
-    if (!items.length) return;    // ← leer? sofort fertig
-    ...
-  } finally {
-    flushing = null;
-  }
+  try { if (!items.length) return; ... }
+  finally { flushing = null; }
 })();
 ```
 
-**Ursache:** Eine `async`-Funktion läuft **synchron** bis zum ersten `await`. War die Outbox
-leer, lief die Funktion komplett durch – inklusive `finally { flushing = null }` – **bevor**
-die äußere Zuweisung `flushing = …` passierte. Danach stand in `flushing` ein bereits
-erledigtes Promise, und jeder spätere `flush()`-Aufruf gab einfach dieses alte Promise zurück.
-Die Outbox war für immer blockiert.
-
-**Fix:**
-
-```ts
-flushing = drain().finally(() => { flushing = null; });
-```
-
-`.finally()`-Callbacks laufen **immer asynchron** (als Microtask), also garantiert nach der
-Zuweisung.
-
-**Lektion:** Die Reihenfolge von synchronem und asynchronem Code in JavaScript ist subtil.
-Wenn ein Zustand „hängt", frage: *In welcher Reihenfolge passieren die Zuweisungen wirklich?*
+Eine `async`-Funktion läuft **synchron** bis zum ersten `await`. War die Warteschlange leer,
+lief alles inklusive `finally { flushing = null }` durch, **bevor** die äußere Zuweisung
+passierte. Danach stand in `flushing` für immer ein erledigtes Promise.
+**Fix:** `flushing = drain().finally(() => { flushing = null; })`.
+`.finally()`-Callbacks laufen immer asynchron.
+**Lektion:** Wenn ein Zustand „hängt“, frage: *In welcher Reihenfolge passieren die
+Zuweisungen wirklich?* Dasselbe Muster (Promise-Kette) steckt heute in `persist()`.
 
 ### Bug #3: Runden ist nicht gleich Runden
 
-**Problem (rechtzeitig bemerkt):** Python's `round(2.5)` ergibt **2**, JavaScripts
-`Math.round(2.5)` ergibt **3**. Python nutzt „Banker's Rounding" (auf die gerade Zahl), JS
-rundet „half up". Bei 82,5 kg / 2,5 = 33 kein Problem, aber bei exakt halben Schritten hätten
-Handy und Server unterschiedliche Gewichte vorgeschlagen.
+Python rundet `round(2.5)` auf **2**, JavaScript `Math.round(2.5)` auf **3**. Handy und Server
+hätten bei exakt halben Hantelschritten unterschiedliche Gewichte vorgeschlagen. Fix: eine
+eigene `round_half_up`-Funktion in Python und ein gemeinsamer Testdatensatz
+(`fixtures/autoreg_cases.json`).
 
-**Fix:** Eigene Funktion in Python mit derselben Semantik wie JS:
+### Bug #4: Fehlgeschlagene Logins zählten nicht (Server-Version)
 
-```python
-def round_half_up(x: float) -> int:
-    return math.floor(x + 0.5)
-```
-
-…und der gemeinsame Fixture-Test (Kap. 12.4) sichert das dauerhaft ab.
-
-**Lektion:** Wenn dieselbe Logik in zwei Sprachen existiert: Grundoperationen (Runden,
-Division, Datumsrechnung, Zeitzonen) **nie** als gleich annehmen.
-
-### Bug #4: Fehlgeschlagene Logins zählten nicht
-
-**Problem:** Beim Login wurde bei falschem Passwort innerhalb der Transaktion der
-Fehlversuchs-Zähler erhöht und dann eine `HTTPException` geworfen. Die Exception löste aber
-den `ROLLBACK` der Transaktion aus → der Zähler wurde **nie gespeichert**. Die Kontosperre
-hätte nie gegriffen.
-
-**Fix:** Fehler in einer Variable merken, Transaktion normal abschließen (COMMIT), **danach**
-die Exception werfen:
-
-```python
-error = None
-with db.transaction(conn):
-    ...
-    error = (401, "Benutzername oder Passwort falsch")
-if error:
-    raise HTTPException(*error)
-```
-
-Der Test `test_login_lockout_and_logout` sichert das ab.
-
-**Lektion:** Bei Transaktionen immer fragen: *Was soll bei einem Fehler gespeichert bleiben?*
-Manchmal ist gerade der Fehler das, was man protokollieren muss.
+Bei falschem Passwort wurde in der Transaktion der Fehlversuchs-Zähler erhöht und dann eine
+Exception geworfen. Die Exception löste das `ROLLBACK` aus, und der Zähler wurde **nie
+gespeichert**. **Lektion:** Frage bei Transaktionen immer: *Was soll bei einem Fehler
+gespeichert bleiben?*
 
 ### Bug #5: Abgeschnittene Zahlen im Stepper
 
-**Symptom (nur im Screenshot sichtbar):** „80" wurde als „8(" angezeigt.
+„80“ wurde als „8(“ angezeigt. Ein `<input>` hat eine Mindestbreite, und eine `1fr`-Spalte im
+CSS-Grid darf nicht kleiner als ihr Inhalt werden.
+**Fix:** `minmax(0, 1fr)` und `min-width: 0`.
+**Lektion:** Schau dir die UI auf echter Handygröße an.
 
-**Ursache:** Ein `<input>` hat eine **intrinsische Mindestbreite**. In einem CSS-Grid mit `1fr`
-darf eine Spalte aber nicht kleiner als ihr Inhalt werden → der Inhalt quoll über.
+### Bug #6: `res.clone()` im Service Worker
 
-**Fix:** `grid-template-columns: 38px minmax(0, 1fr) 38px;` und `min-width: 0` am Input.
+Eine Antwort wurde erst zurückgegeben und *danach* asynchron für den Cache geklont. Ein
+Response-Body kann aber nur einmal gelesen werden. **Fix:** synchron klonen, vor dem `return`.
 
-**Lektion:** `minmax(0, 1fr)` statt `1fr` ist einer der häufigsten CSS-Grid-Fixes.
-**Schau dir deine UI auf echter Handygröße an** – Tests prüfen Funktion, nicht Optik.
+### Bug #7: Die Zahl, die nicht ist, was sie scheint
 
-### Bug #6: Service Worker und `res.clone()`
+**Symptom (vom Golden-Master-Test):** `101.4 !== 101.3` bei einem geschätzten e1RM.
 
-Im Service Worker wurde eine Antwort zuerst zurückgegeben und **danach** (asynchron) für den
-Cache geklont. Ein Response-Body kann nur einmal gelesen werden – war er schon verbraucht,
-schlägt `clone()` fehl. Fix: **synchron** klonen, bevor man die Antwort zurückgibt.
+**Erste Version von `pyRound`:**
+
+```ts
+const y = x * 10 ** nd;
+if (Math.abs(y - Math.trunc(y)) === 0.5) { /* Gleichstand → zur geraden Zahl */ }
+```
+
+**Ursache:** Der gespeicherte Wert war `101.35`. Computer speichern Zahlen binär, und 101,35 ist
+binär nicht exakt darstellbar. Tatsächlich gespeichert ist `101.349999999999994315658…`.
+Python rundet diesen *exakten* Wert korrekt auf **101.3**. Die Multiplikation `101.35 * 10`
+rundet ihr Ergebnis aber selbst noch einmal und ergibt **exakt `1013.5`**. Der Code sah einen
+Gleichstand, wo keiner war, und rundete auf 101.4.
+
+**Fix:** Den Gleichstand an der **exakten Dezimaldarstellung** erkennen.
+`(101.35).toFixed(62)` liefert die echten Ziffern `101.3499999…`, und da steht keine 5 mit
+lauter Nullen dahinter. Abgesichert ist das jetzt mit 4000 Testfällen aus echtem Python.
+
+**Lektion:** Gleitkommazahlen sind keine Dezimalzahlen. Jede Rechenoperation rundet. Wer zwei
+Systeme exakt gleich rechnen lassen will, braucht Tests mit echten Referenzwerten. Nachdenken
+allein reicht nicht.
 
 ### Allgemeine Debugging-Methode
 
-1. **Reproduzieren** – zuverlässig auslösen können.
-2. **Beobachten statt raten** – Logs, Netzwerk-Tab, Zustand ausgeben.
-3. **Hypothese bilden und gezielt prüfen** – eine Sache auf einmal ändern.
+1. **Reproduzieren:** den Fehler zuverlässig auslösen können.
+2. **Beobachten statt raten:** Logs, Netzwerk-Tab, Zustand ausgeben, Screenshot.
+3. **Hypothese bilden und gezielt prüfen:** eine Sache auf einmal ändern.
 4. **Fix + Test**, der den Fehler beim nächsten Mal fängt.
-5. **Ursache verstehen**, nicht nur Symptom beseitigen.
+5. **Ursache verstehen**, nicht nur das Symptom beseitigen.
 
 ---
 
-## 20. Übungen
+## 21. Übungen
 
-Steigende Schwierigkeit. Mach nach jeder Übung `pytest` und `npm test`.
+Steigende Schwierigkeit. Führe nach jeder Übung `npm test` aus.
 
 ### Übung 1: Neue Gym-Übung hinzufügen (leicht)
-Füge „Front Squat" als Option für den Slot `a_squat` hinzu.
-*Hinweise:* `catalog.py` → `_GYM` erweitern und in `GYM_SESSIONS["gym_a"]` bei `a_squat` in
-`options` eintragen. Sonst ist nichts nötig – warum? (Antwort: Frontend liest den Katalog von
-der API.)
+Füge „Front Squat“ als Option für den Slot `a_squat` hinzu.
+*Hinweis:* `catalog.ts` → `GYM` erweitern und in `GYM_SESSIONS.gym_a` bei `a_squat` in
+`options` eintragen. Mehr ist nicht nötig. Warum? (Die UI liest den Katalog über
+`/api/catalog`.)
 
 ### Übung 2: Neues Readiness-Feld (mittel)
-Erfasse „Motivation" (1–5) im Check-in.
-*Schritte:*
-1. Neue Migration `002_readiness_motivation.sql`: `ALTER TABLE readiness ADD COLUMN motivation INTEGER;`
-2. `schemas.py` → `ReadinessIn` erweitern (optional, `ge=1, le=5`).
-3. `services.put_readiness` → Spalte im INSERT/UPDATE ergänzen.
+Erfasse „Motivation“ (1–5) im Check-in.
+1. Neue Migration `003_readiness_motivation.sql`:
+   `ALTER TABLE readiness ADD COLUMN motivation INTEGER;` und in `db.ts` bei `MIGRATIONS`
+   eintragen.
+2. `validate.ts` → `ReadinessIn` erweitern (`optional(int({ ge: 1, le: 5 }))`).
+3. `services.ts` → `putReadiness`: Spalte im INSERT/UPDATE ergänzen.
 4. `Today.tsx` → `ReadinessForm` um eine Zeile erweitern.
-5. Test schreiben.
-*Frage zum Nachdenken:* Soll Motivation in das Komposit einfließen? Was sagt die Literatur?
+5. Einen Test in `api.test.ts` schreiben, außerdem einen Test, dass ein altes Backup
+   (Version 2) migriert wird.
 
 ### Übung 3: Wochenziel für Schritte (mittel)
 Zeige im Heute-Screen den 7-Tage-Durchschnitt der Schritte und ein Ziel (z. B. 8000).
-*Hinweis:* Neue Abfrage in `services.body_summary` oder eigener Service; Anzeige als `.stat`.
 
 ### Übung 4: Neues Diagramm (mittel)
-Zeige im Fortschritt die Taille über die Zeit.
-*Hinweise:* `services.progress` um eine Serie aus `body_metrics.waist_cm` erweitern,
-`types.ts` anpassen, `<LineChart>` wiederverwenden.
+Zeige im Fortschritt die Taille über die Zeit: `progress()` erweitern, `types.ts` anpassen,
+`<LineChart>` wiederverwenden.
 
-### Übung 5: Persönlichen RIR-Bias lernen (schwer, sehr lehrreich)
-Menschen unterschätzen ihre Reserve im Mittel um ~1 Wdh. Lerne diesen Bias pro Person:
-1. Bei Testsätzen (`set_type='test'`) kennt man die echte Wdh.-Zahl bis zum Versagen.
-   Vergleiche sie mit der Vorhersage aus dem e1RM *vor* dem Test: `rtf_for(e1rm_vorher, last)`.
-2. Speichere den gleitenden Mittelwert der Abweichung als `model_state` mit Key `rir_bias`.
-3. Addiere ihn in `epley_1rm`-Aufrufen für normale Sätze zum RIR.
-4. Schreibe Tests mit simulierten Daten, in denen der Bias bekannt ist – findet dein Code ihn?
-*Das ist echtes Modell-Engineering:* Hypothese → Implementierung → Validierung mit Simulation.
+### Übung 5: Automatisches Backup in einen Ordner (mittel)
+Mit der **File System Access API** (`showDirectoryPicker`, in Chrome am PC) kann eine Web-App
+nach Erlaubnis in einen Ordner schreiben. Baue „Backup automatisch in Ordner X speichern“.
+Prüfe, welche Browser das können, und nutze Progressive Enhancement.
 
-### Übung 6: Passkeys (schwer)
-Ersetze oder ergänze das Passwort durch WebAuthn/Passkeys.
-*Bibliotheken:* `webauthn` (Python), `@simplewebauthn/browser`. Lies vorher die
-Spezifikation auf webauthn.guide.
+### Übung 6: Persönlichen RIR-Bias lernen (schwer, sehr lehrreich)
+Menschen unterschätzen ihre Reserve im Mittel um ~1 Wiederholung. Lerne diesen Bias pro Person:
+1. Bei Testsätzen kennt man die echte Wiederholungszahl bis zum Versagen. Vergleiche sie mit
+   der Vorhersage `rtfFor(e1rmVorher, last)`.
+2. Speichere den gleitenden Mittelwert der Abweichung in `model_state` (Key `rir_bias`).
+3. Addiere ihn bei normalen Sätzen zum RIR.
+4. Schreibe Tests mit simulierten Daten, in denen der Bias bekannt ist: Findet dein Code ihn?
 
 ### Übung 7: Simulation des ganzen Systems (schwer)
-Schreibe ein Skript, das einen „virtuellen Sportler" mit wahrer Kraftkurve (z. B. +0,5 %/Woche
-plus Rauschen) 6 Monate durch die API trainieren lässt. Vergleiche die geschätzten mit den
-wahren Werten. Wie schnell konvergiert der Kalman-Filter? Was passiert bei 2 Wochen Pause?
+`tools/make_reference_scenario.py` enthält schon einen virtuellen Sportler. Baue ihn in
+TypeScript nach und lass ihn 6 Monate trainieren. Vergleiche dann die geschätzte mit der
+wahren Kraft: Wie schnell konvergiert der Kalman-Filter? Was passiert nach 2 Wochen Pause?
 *Das ist die Königsdisziplin, um Algorithmen zu validieren, bevor echte Daten da sind.*
+
+### Übung 8: Sync zwischen Geräten (sehr schwer)
+Wie würdest du Handy und PC synchronisieren, ohne die Local-first-Idee aufzugeben? Stichworte
+zum Recherchieren: CRDTs, „last writer wins“, Event-Log, Automerge. Die UUIDs und die
+Idempotenz der Sätze sind dafür schon eine gute Grundlage.
 
 ---
 
-## 21. Glossar
+## 22. Glossar
 
 | Begriff | Bedeutung |
 |---|---|
 | **1RM / e1RM** | Maximalgewicht für eine Wiederholung / geschätztes 1RM |
-| **RIR** | Reps in Reserve – Wiederholungen, die man noch geschafft hätte |
-| **RTF** | Reps to Failure – Wdh. + RIR |
-| **sRPE** | Session-RPE – Anstrengung der ganzen Einheit, 1–10 |
+| **RIR** | Reps in Reserve: Wiederholungen, die man noch geschafft hätte |
+| **RTF** | Reps to Failure: Wiederholungen + RIR |
+| **sRPE** | Session-RPE: Anstrengung der ganzen Einheit, 1–10 |
 | **Mesozyklus / Block** | Trainingsabschnitt von 4–6 Wochen |
 | **Deload** | Entlastungswoche mit reduziertem Volumen |
-| **API** | Schnittstelle, über die Frontend und Backend Daten austauschen |
-| **ASGI** | Python-Standard für asynchrone Webserver (uvicorn implementiert ihn) |
-| **Dependency Injection** | Abhängigkeiten werden von außen übergeben statt selbst erzeugt |
+| **Local-first** | Daten leben primär auf dem Gerät, die App funktioniert ohne Server |
+| **WebAssembly (WASM)** | Binärformat, mit dem z. B. C-Code (SQLite) im Browser läuft |
+| **IndexedDB** | Datenbank-Speicher des Browsers für größere und binäre Daten |
+| **Web Locks API** | Sperren, die über Tabs hinweg gelten |
 | **Idempotent** | Mehrfaches Ausführen hat denselben Effekt wie einmaliges |
 | **Migration** | Versionierte Änderung des Datenbankschemas |
-| **WAL** | Write-Ahead Log – SQLite-Modus für parallele Lese-/Schreibzugriffe |
-| **Hash / Salt** | Einweg-Fingerabdruck / Zufallswert, der gleiche Passwörter unterschiedlich hasht |
-| **CSRF / XSS** | Fremde Seite löst Aktion aus / eingeschleustes Skript |
-| **CSP** | Content Security Policy – Browser-Regeln, woher Inhalte geladen werden dürfen |
-| **CORS** | Regeln, ob fremde Seiten per JavaScript auf eine API zugreifen dürfen |
-| **IDOR** | Zugriff auf fremde Objekte durch Erraten/Ändern von IDs |
-| **PWA** | Progressive Web App – Website, die sich wie eine App installieren lässt |
+| **Transaktion** | Mehrere Änderungen als „alles oder nichts“ |
+| **Golden Master** | Test, der das Verhalten einer Referenzversion aufzeichnet und vergleicht |
+| **Dependency Injection** | Abhängigkeiten (Uhr, IDs, DB) werden übergeben statt fest eingebaut |
+| **Adapter-Muster** | Gleiche Schnittstelle, andere Implementierung dahinter |
+| **CSP** | Content Security Policy: Browser-Regeln, woher Inhalte kommen dürfen |
+| **XSS** | Eingeschleustes Skript |
+| **Supply Chain** | Risiko durch fremden Code in Abhängigkeiten |
+| **PWA** | Progressive Web App: Website, die sich wie eine App installieren lässt |
 | **Service Worker** | Skript zwischen App und Netzwerk (Caching, offline) |
-| **SPA** | Single-Page-App – eine HTML-Seite, Navigation per JavaScript |
-| **Hook** | Funktion in React/Preact für Zustand/Effekte (`useState`, `useEffect`) |
-| **Kalman-Filter** | Verfahren, um verrauschte Messungen mit Unsicherheit optimal zu kombinieren |
+| **Hook** | Funktion in React/Preact für Zustand und Effekte (`useState`, `useEffect`) |
+| **Kalman-Filter** | Kombiniert verrauschte Messungen mit Unsicherheit optimal |
 | **EWMA** | Exponentiell gewichteter gleitender Mittelwert |
 | **z-Wert** | Abstand vom Mittelwert in Standardabweichungen |
 | **Hysterese** | Unterschiedliche Schwellen für Hin- und Rückweg, verhindert Flattern |
-| **CGNAT** | Viele Kunden teilen sich eine öffentliche IP – keine eingehenden Verbindungen |
-| **CI** | Continuous Integration – automatische Tests bei jedem Push |
+| **Banker's Rounding** | Bei .5 zur geraden Zahl runden (Python `round`) |
+| **CI/CD** | Automatisches Testen / Veröffentlichen bei jedem Push |
 | **Least Privilege** | Jede Komponente bekommt nur die minimal nötigen Rechte |
 
 ---
 
-## 22. Weiterlernen
+## 23. Weiterlernen
 
-**Python & Backend**
-- FastAPI-Tutorial (fastapi.tiangolo.com/tutorial) – offiziell, exzellent, Schritt für Schritt.
-- „Python Testing with pytest" (Brian Okken).
-- SQLite-Doku zu WAL & Backup (sqlite.org/wal.html, sqlite.org/backup.html).
-- SQL üben: sqlbolt.com, „SQL for Data Analysis" (Cathy Tanimura).
-
-**Frontend**
-- react.dev/learn – die offizielle React-Doku (gilt auch für Preact). Besonders: „Thinking in React".
+**Frontend & Web-Plattform**
+- react.dev/learn: die offizielle React-Doku (gilt auch für Preact), besonders „Thinking in React“.
 - TypeScript Handbook (typescriptlang.org/docs).
-- web.dev/learn/pwa – PWAs von Google, sehr praxisnah.
-- „Every Layout" (every-layout.dev) – modernes CSS-Layout verstehen.
+- web.dev/learn/pwa: PWAs von Google, sehr praxisnah.
+- MDN zu IndexedDB, Service Worker, Web Locks und Storage API (developer.mozilla.org).
+- „Every Layout“ (every-layout.dev): modernes CSS-Layout verstehen.
+
+**Local-first**
+- „Local-first software“ (Kleppmann et al., inkandswitch.com/local-first), der Grundlagenartikel.
+- Dokumentation von sql.js und wa-sqlite; SQLite-Doku (sqlite.org), z. B. zu `user_version`.
+
+**Testen & Refactoring**
+- „Working Effectively with Legacy Code“ (Michael Feathers): Characterization Tests (= Golden Master).
+- Vitest-Doku (vitest.dev), Playwright-Doku (playwright.dev).
 
 **Sicherheit**
-- OWASP Top 10 und OWASP Cheat Sheet Series (cheatsheetseries.owasp.org) – u. a.
-  „Password Storage", „Session Management", „CSRF Prevention".
-- portswigger.net/web-security – kostenlose Web-Security-Academy mit Übungslabs.
+- OWASP Top 10 und OWASP Cheat Sheet Series (cheatsheetseries.owasp.org), u. a. „Content
+  Security Policy“.
+- portswigger.net/web-security: kostenlose Übungslabs.
 
 **Algorithmen & Data Science**
-- „Kalman and Bayesian Filters in Python" (Roger Labbe, kostenlos auf GitHub) – mit Jupyter-Notebooks.
-- „Python for Data Analysis" (Wes McKinney, Autor von pandas).
-- „Statistical Rethinking" (Richard McElreath) – Bayes'sches Denken, passt perfekt zum Kalman-Gedanken.
-
-**Deployment**
-- Docker-Doku „Get started" und „Best practices for writing Dockerfiles".
-- Tailscale- und Cloudflare-Tunnel-Dokumentation.
+- „Kalman and Bayesian Filters in Python“ (Roger Labbe, kostenlos auf GitHub).
+- „Python for Data Analysis“ (Wes McKinney).
+- „What Every Computer Scientist Should Know About Floating-Point Arithmetic“ (Goldberg), zu Bug #7.
 
 **Arbeitsweise**
-- „The Pragmatic Programmer" (Hunt & Thomas) – zeitlose Grundhaltung.
-- Kleine Projekte fertig machen > große Projekte anfangen. Baue dieses Projekt weiter
-  (Kap. 20) – das ist der schnellste Weg, wirklich zu lernen.
+- „The Pragmatic Programmer“ (Hunt & Thomas).
+- Kleine Projekte fertigmachen ist besser als große Projekte anzufangen. Baue dieses Projekt
+  weiter (Kapitel 21), das ist der schnellste Weg, wirklich zu lernen.
 
 ---
 

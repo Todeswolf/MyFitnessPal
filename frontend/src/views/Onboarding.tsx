@@ -2,7 +2,8 @@ import { useEffect, useState } from "preact/hooks";
 import { Seg, Stepper } from "../components/ui";
 import { api } from "../lib/api";
 import type { Profile } from "../lib/types";
-import { ScheduleEditor } from "./Settings";
+import { localToday } from "../core/dates";
+import { ScheduleEditor, pickAndImport } from "./Settings";
 
 // Short pre-participation screening, adapted from PAR-Q+ (2023) key questions.
 const PARQ: [string, string][] = [
@@ -32,7 +33,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const finish = async () => {
     setErr(null);
     try {
-      const today = new Date().toLocaleDateString("sv-SE");
+      const today = localToday();
       if (weight) await api("PUT", `/api/body/${today}`, { weight_kg: weight });
       await api("PUT", "/api/profile", {
         birth_year: p.birth_year, sex: p.sex, height_cm: p.height_cm, experience: p.experience,
@@ -46,7 +47,8 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const steps = [
     <div class="stack lg">
       <h1>Sicherheit zuerst</h1>
-      <p class="muted">Kurzer Gesundheits-Check (angelehnt an PAR-Q+). Deine Antworten bleiben auf deinem Server.</p>
+      <p class="muted">Kurzer Gesundheits-Check (angelehnt an PAR-Q+). Deine Antworten bleiben auf diesem Gerät – die App hat keinen Server und kein Konto.</p>
+      <button class="btn ghost block small" onClick={() => void pickAndImport()}>Ich habe schon ein Backup – einspielen</button>
       {PARQ.map(([k, q]) => (
         <div class="card flat stack">
           <p>{q}</p>

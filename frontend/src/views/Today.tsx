@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { navigate } from "../App";
 import { Icon, Seg, Stepper, fmtDate, fmtNum, toast } from "../components/ui";
-import { ApiError, api, cacheGet, cacheSet } from "../lib/api";
+import { ApiError, api, cacheGet, cacheSet, finishedWorkouts, lastBackup } from "../lib/api";
 import { fromServer, loadActive, saveActive } from "../lib/store";
 import type { Today, Workout } from "../lib/types";
 
@@ -32,8 +32,6 @@ export async function startWorkout(type: string) {
       saveActive(local && local.workout.id === w.id ? local : fromServer(w));
       toast("Laufende Einheit fortgesetzt");
       navigate("workout");
-    } else if (!navigator.onLine) {
-      toast("Zum Starten einer Einheit wird kurz Internet benötigt.");
     } else {
       toast((e as Error).message);
     }
@@ -43,8 +41,14 @@ export async function startWorkout(type: string) {
 export function TodayView() {
   const [t, setT] = useState<Today | null>(cacheGet("today"));
   const [editReady, setEditReady] = useState(false);
+  const [backupDue, setBackupDue] = useState(false);
   const load = () => api<Today>("GET", "/api/today").then((x) => { setT(x); cacheSet("today", x); }).catch(() => {});
-  useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    void load();
+    // Remind about a backup when there is training data and the last backup is older than 7 days.
+    void Promise.all([lastBackup(), finishedWorkouts()]).then(([last, n]) =>
+      setBackupDue(n > 0 && (!last || Date.now() - Date.parse(last) > 7 * 86_400_000)));
+  }, []);
   if (!t) return <p class="muted">Lade…</p>;
 
   const m = t.mesocycle;
@@ -70,6 +74,13 @@ export function TodayView() {
           <span class="dot" style={{ background: "var(--series-1)" }} />
           <div class="grow"><h3>{active.workout.prescription.title}</h3><p class="muted small">Läuft – tippen zum Fortsetzen</p></div>
           <Icon name="play" />
+        </button>
+      )}
+
+      {backupDue && (
+        <button class="card row" style={{ textAlign: "left", cursor: "pointer", borderColor: "var(--red)" }} onClick={() => navigate("settings")}>
+          <Icon name="cloud" />
+          <div class="grow"><h3>Backup fällig</h3><p class="muted small">Deine Daten liegen nur auf diesem Handy. Tippen, um sie zu sichern.</p></div>
         </button>
       )}
 

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { navigate } from "../App";
 import { Icon, Seg, Sheet, Stepper, beep, fmtNum, fmtTime, toast, vibrate } from "../components/ui";
-import { api, cacheGet, cacheSet, enqueue, flush, pending } from "../lib/api";
-import { nextLoad, nextRepsBodyweight } from "../lib/autoreg";
+import { api, cacheGet, cacheSet, enqueue } from "../lib/api";
+import { nextLoad, nextRepsBodyweight } from "../core/strength";
 import { type ActiveWorkout, type Draft, loadActive, saveActive } from "../lib/store";
 import type { Block, Catalog, LoggedSet, PresSet, Workout, WorkoutResult } from "../lib/types";
 
@@ -33,7 +33,7 @@ export function WorkoutView() {
   const [a, setA] = useState<ActiveWorkout | null>(loadActive());
   const [catalog, setCatalog] = useState<Catalog | null>(cacheGet("catalog"));
   const [finishOpen, setFinishOpen] = useState(false);
-  const [result, setResult] = useState<{ w: Workout | null; r: WorkoutResult | null; queued: boolean } | null>(null);
+  const [result, setResult] = useState<{ w: Workout | null; r: WorkoutResult | null } | null>(null);
   useWakeLock();
   useTick(true, 1000);
 
@@ -63,17 +63,14 @@ export function WorkoutView() {
   const doneCount = p.blocks.filter(blockDone).length;
 
   const finish = async (rpe: number, minutes: number, notes: string) => {
-    await enqueue("POST", `/api/workouts/${w.id}/finish`, { session_rpe: rpe, duration_min: minutes, notes: notes || null });
-    await flush();
-    saveActive(null);
-    if (pending() === 0) {
-      try {
-        const done = await api<Workout>("GET", `/api/workouts/${w.id}`);
-        setResult({ w: done, r: done.result ?? null, queued: false });
-        return;
-      } catch { /* fall through */ }
+    try {
+      await api("POST", `/api/workouts/${w.id}/finish`, { session_rpe: rpe, duration_min: minutes, notes: notes || null });
+      saveActive(null);
+      const done = await api<Workout>("GET", `/api/workouts/${w.id}`);
+      setResult({ w: done, r: done.result ?? null });
+    } catch (e) {
+      toast((e as Error).message);
     }
-    setResult({ w: null, r: null, queued: true });
   };
 
   const abandon = async () => {
@@ -523,7 +520,7 @@ function FinishSheet({ open, onClose, minutes, target, onFinish }: {
   );
 }
 
-function ResultView({ w, r, queued }: { w: Workout | null; r: WorkoutResult | null; queued: boolean }) {
+function ResultView({ w, r }: { w: Workout | null; r: WorkoutResult | null }) {
   return (
     <div class="stack lg">
       <div class="card hero stack center">
@@ -531,10 +528,6 @@ function ResultView({ w, r, queued }: { w: Workout | null; r: WorkoutResult | nu
         <p class="muted">{w ? w.prescription.title : "Einheit gespeichert"}</p>
         {r && <p class="muted small">Trainingslast: {fmtNum(r.load, 0)} (RPE × min)</p>}
       </div>
-      {queued && (
-        <div class="card stack"><h3>Offline gespeichert</h3>
-          <p class="muted small">Sobald du wieder Netz hast, wird die Einheit übertragen und dein Plan neu berechnet.</p></div>
-      )}
       {r && r.changes.length > 0 && (
         <div class="card stack">
           <h2>Was die App gelernt hat</h2>
