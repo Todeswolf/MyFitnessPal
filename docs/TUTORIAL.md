@@ -1365,12 +1365,18 @@ So läuft dieselbe Build-Ausgabe unter jeder Adresse.
 
 | Ressource | Strategie | Warum |
 |---|---|---|
-| Navigation (`index.html`) | **network-first**, Fallback Cache | neueste Version, offline die letzte |
-| `assets/*` (JS, CSS, **WASM**) | **cache-first** | Dateinamen enthalten einen Hash, sie ändern sich nie |
+| Alle App-Dateien (`index.html`, JS, CSS, **WASM**, Icons) | **beim Installieren komplett vorab gespeichert** (*precache*) | offline sofort nach dem ersten Besuch |
+| Start (Navigation) | **cache-first** | startet sofort, auch bei hängendem Netz |
+| Updates | Browser prüft `sw.js` im Hintergrund | neue Version komplett gespeichert, gilt ab dem nächsten Start |
 | Trainingsdaten | gar nicht im SW | liegen in IndexedDB |
 
-Diese Kombination löst das berüchtigte „Nutzer sieht ewig die alte Version“-Problem. Wird die
-`index.html` neu geladen, verweist sie auf die neuen Asset-Hashes.
+Die Dateiliste und eine Versionsnummer (Hash über alle Dateiinhalte) schreibt ein kleines
+Vite-Plugin beim Build in `dist/sw.js` (`precache()` in `vite.config.ts`). Jeder neue Build
+ändert damit `sw.js`, der Browser installiert die neue Version und löscht danach den alten Cache.
+Weil `index.html` und die Assets aus *demselben* Cache kommen, passen sie immer zusammen.
+
+Warum nicht *network-first* für die Startseite? Das war die erste Version, und Bug #8 zeigt,
+warum das im Gym schiefgeht.
 
 ### 18.4 Secure Context
 
@@ -1491,6 +1497,30 @@ lauter Nullen dahinter. Abgesichert ist das jetzt mit 4000 Testfällen aus echte
 **Lektion:** Gleitkommazahlen sind keine Dezimalzahlen. Jede Rechenoperation rundet. Wer zwei
 Systeme exakt gleich rechnen lassen will, braucht Tests mit echten Referenzwerten. Nachdenken
 allein reicht nicht.
+
+### Bug #8: Offline, aber nur beim zweiten Mal – und 30 Sekunden im Funkloch
+
+**Symptom:** Der Offline-Test war grün. Trotzdem gab es im Gym zwei Probleme:
+1. Direkt nach dem ersten Öffnen startete die App ohne Netz nicht.
+2. Bei schlechtem Empfang („lie-fi“: Netz da, aber nichts kommt an) dauerte der Start 30 s.
+
+**Ursachen:**
+1. Der Service Worker speicherte JS, CSS und WASM erst, wenn er sie *beim Laden sah*. Beim allerersten
+   Besuch kontrolliert er die Seite aber noch nicht, also landete nichts im Speicher. Der Test hatte
+   vor dem Offline-Schalten zufällig einmal neu geladen und den Fehler so verdeckt.
+2. *Network-first* wartet auf das Netz. Ein Netz, das gar nicht antwortet, ist schlimmer als keins:
+   Der Browser wartet bis zum Timeout, bevor er auf den Speicher zurückgreift.
+
+Beim Beheben kam ein dritter Fehler dazu: Der Testserver kennzeichnet Antworten mit `Vary: Origin`.
+Skripte (`type="module"`) werden mit einem `Origin`-Header geladen, die Vorab-Speicherung ohne.
+Der Cache fand die gespeicherten Dateien deshalb nicht. `ignoreVary: true` behebt das.
+
+**Fix:** alles beim Installieren speichern, Start aus dem Speicher (Kapitel 18.3), und ein Test
+`e2e/offline.mjs`, der genau diese Gym-Fälle prüft: offline nach dem ersten Besuch, hängendes
+Netz (jede Anfrage 30 s verzögert, Start jetzt 0,06 s) und ein ganzer Trainingstag ohne Netz.
+
+**Lektion:** Teste den Fall, den der Nutzer wirklich erlebt, nicht den bequemen. „Offline“ heißt
+im echten Leben oft „schlechtes Netz“.
 
 ### Allgemeine Debugging-Methode
 
