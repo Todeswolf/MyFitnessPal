@@ -139,6 +139,7 @@ describe("programme Rekomposition", () => {
     rekomp();
     const p = call("POST", "/api/workouts", { type: "gym_b" }).prescription;
     expect(p.blocks.map((b: any) => b.key)).toEqual(["rb_squat", "rb_row", "rb_incline", "rb_legcurl", "rb_facepull", "rb_curl", "rb_core"]);
+    expect(p.blocks[0].exercise_id).toBe("hack_squat");
     expect([25, 30]).toContain(p.blocks[1].sets[0].load); // 27.5 kg on a 5 kg stack
     expect(p.blocks[2].sets[0].load).toBe(14);  // 13 kg per hand rounded to 2 kg dumbbell steps
     expect(p.blocks[5].sets[0].load).toBe(20);
@@ -149,7 +150,7 @@ describe("programme Rekomposition", () => {
     rekomp();
     const p = call("POST", "/api/workouts", { type: "home_strength" }).prescription;
     expect(p.blocks.map((b: any) => b.exercise_id)).toEqual(
-      ["squat_bw", "pushup_incline_chair", "glute_bridge", "reverse_lunge", "superman", "deadbug_legs"]);
+      ["squat_bw", "pushup_incline_chair", "glute_bridge", "reverse_lunge", "door_towel_row", "deadbug_legs"]);
     expect(p.blocks.every((b: any) => b.superset === "Z" && b.sets.length === 3 && b.rest_s === 120)).toBe(true);
     expect(p.notes.some((x: string) => x.startsWith("Zirkel"))).toBe(true);
   });
@@ -169,6 +170,15 @@ describe("programme Rekomposition", () => {
     today = "2026-04-06";
     expect(() => call("GET", "/api/today")).not.toThrow();
     today = "2026-03-02";
+  });
+
+  it("the benchmark week keeps training: normal sessions are not halved", () => {
+    rekomp();
+    call("GET", "/api/today");
+    db.run("UPDATE mesocycles SET status='benchmark', benchmark_start=?", [today]);
+    const p = call("POST", "/api/workouts", { type: "home_strength" }).prescription;
+    expect(p.deload).toBe(false);
+    expect(p.blocks[0].sets.length).toBe(3);
   });
 
   it("phase 2 (from programme week 5) lowers the reps in reserve", () => {

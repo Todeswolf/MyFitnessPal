@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { navigate } from "../App";
 import { Icon, Seg, Sheet, Stepper, beep, fmtNum, fmtTime, toast, vibrate } from "../components/ui";
 import { api, cacheGet, cacheSet, enqueue } from "../lib/api";
-import { nextLoad, nextRepsBodyweight } from "../core/strength";
+import { calibrationLoad, nextLoad, nextRepsBodyweight } from "../core/strength";
+import { blockInstructions } from "../lib/instructions";
 import { type ActiveWorkout, type Draft, loadActive, saveActive } from "../lib/store";
 import type { Block, Catalog, LoggedSet, PresSet, Workout, WorkoutResult } from "../lib/types";
 
@@ -126,6 +127,7 @@ function BlockCard({ b, idx, a, update, catalog, done, workoutId }: {
   const exName = catalog?.exercises[exId]?.name ?? b.name;
   const group = b.superset ? a.workout.prescription.blocks.filter((o) => o.superset === b.superset) : [];
   const tag = b.superset ? `${b.superset}${group.findIndex((o) => o.key === b.key) + 1}` : String(idx + 1);
+  const how = blockInstructions(b, group);
 
   const logSet = (i: number, vals: Draft, s: PresSet) => {
     const key = k(b.key, i);
@@ -149,7 +151,7 @@ function BlockCard({ b, idx, a, update, catalog, done, workoutId }: {
         const dj = (x.drafts[k(b.key, j)] ??= {});
         if (b.kind === "loaded" && s.type !== "warmup" && vals.load && vals.reps) {
           const tr = sj.reps ?? b.rep_min ?? 8;
-          dj.load = nextLoad(vals.load, vals.reps, vals.rir ?? 2, tr, b.target_rir ?? 2, b.increment_kg ?? 2.5);
+          dj.load = (b.calibrate ? calibrationLoad : nextLoad)(vals.load, vals.reps, vals.rir ?? 2, tr, b.target_rir ?? 2, b.increment_kg ?? 2.5);
         }
         if (b.kind === "bodyweight" && vals.reps) {
           dj.reps = nextRepsBodyweight(vals.reps, vals.rir ?? 2, b.target_rir ?? 2, b.rep_min ?? 6, b.rep_max ?? 20);
@@ -198,10 +200,10 @@ function BlockCard({ b, idx, a, update, catalog, done, workoutId }: {
     if (b.kind === "loaded") {
       const s0 = work[0] ?? b.sets[b.sets.length - 1];
       const load = s0?.load ? `${fmtNum(s0.load, 2)} kg${b.per_hand ? " je Hand" : ""}` : "Gewicht wählen";
-      if (b.test) return `Test: max. Wdh. @ ${load}`;
-      return `${work.length} × ${b.rep_min}–${b.rep_max} · RIR ${b.target_rir} · ${load}`;
+      if (b.test) return `Test: max. Wdh. mit ${load}`;
+      return `${work.length} × ${work[0]?.reps ?? b.rep_min} Wdh. · ${load} · ${b.target_rir} in Reserve`;
     }
-    if (b.kind === "bodyweight") return b.test ? "Test: max. saubere Wdh." : `${work.length} × ~${work[0]?.reps} Wdh. · RIR ${b.target_rir}`;
+    if (b.kind === "bodyweight") return b.test ? "Test: max. saubere Wdh." : `${work.length} × ${work[0]?.reps} Wdh. · ${b.target_rir} in Reserve`;
     if (b.kind === "hold") return b.test ? "Test: so lange wie möglich" : `${work.length} × ${work[0]?.seconds} s`;
     if (b.kind === "interval") return `${b.interval!.rounds} × ${b.interval!.work_s}s / ${b.interval!.rest_s}s · Stufe ${(b.level ?? 0) + 1}`;
     if (b.kind === "steady") return `${b.steady!.minutes} min locker · RPE ${b.target_session_rpe}`;
@@ -230,8 +232,10 @@ function BlockCard({ b, idx, a, update, catalog, done, workoutId }: {
               </select>
             </label>
           )}
-          {b.kind === "loaded" && b.calibrate && (
-            <p class="small muted">Wähle ein Gewicht, mit dem du ca. {b.rep_min}–{b.rep_max} Wdh. schaffst und noch {b.target_rir} im Tank hättest. Danach rechnet die App.</p>
+          {how.length > 0 && (
+            <div class="howto"><span class="section-label">So geht's</span>
+              <ol>{how.map((h) => <li>{h}</li>)}</ol>
+            </div>
           )}
           {(b.kind === "loaded" || b.kind === "bodyweight" || b.kind === "hold") &&
             b.sets.map((s, i) => (

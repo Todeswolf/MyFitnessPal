@@ -393,7 +393,8 @@ export class Services {
     const prof = this.getProfile();
     const ctx = planContext(wtype, {
       week: Math.min(meso.week, 6),
-      deload: meso.status === "benchmark" && !wtype.startsWith("bench_") && wtype !== "recovery",
+      deload: (C.programOf(prof.program).deload ?? true)
+        && meso.status === "benchmark" && !wtype.startsWith("bench_") && wtype !== "recovery",
       readiness: readinessCls, slot_choices: prof.slot_choices, volume_adj: meso.volume_adj,
       bodyweight_kg: this.currentBodyweight(), equipment: prof.equipment, low_impact: prof.low_impact,
       cardio_test: prof.cardio_test, program: prof.program, program_week: this.programWeek(prof, today),
@@ -661,5 +662,5 @@ export const SET_FIELDS = ["block_key", "exercise_id", "set_index", "set_type", 
 export const REFERENCE_VARIATION: Record<string, string> = {
   push: "pushup", squat: "bulgarian_split_squat", hinge: "single_leg_hip_thrust", pull: "door_towel_row",
   rk_squat: "squat_bw", rk_push: "pushup", rk_bridge: "glute_bridge", rk_lunge: "reverse_lunge",
-  rk_back: "superman", rk_deadbug: "deadbug",
+  rk_back: "superman", rk_deadbug: "deadbug", rk_pull: "door_towel_row",
 };

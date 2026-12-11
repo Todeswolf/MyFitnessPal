@@ -8,6 +8,7 @@ import pyround from "./fixtures/pyround_cases.json";
 import { fmean, pstdev, pyRound } from "./num";
 import { buildPrescription, planContext } from "./planner";
 import * as S from "./strength";
+import { blockInstructions } from "../lib/instructions";
 
 const work = (b: { sets: { type: string }[] }) => b.sets.filter((s) => s.type === "work") as any[];
 
@@ -194,5 +195,38 @@ describe("planner", () => {
     const p = buildPrescription(planContext(t));
     expect(p.blocks.length).toBeGreaterThan(0);
     expect(p.title).toBeTruthy();
+  });
+});
+
+describe("programme Rekomposition (planner)", () => {
+  it("benchmark: 10-rep max test, then the normal work sets", () => {
+    const p = buildPrescription(planContext("bench_gym_a", { program: "rekomp", program_week: 6, week: 5, e1rm: { leg_press: 150 } }));
+    const lp = p.blocks[0];
+    const types = lp.sets.map((x) => x.type);
+    expect(types.filter((t) => t === "test")).toHaveLength(1);
+    expect(types.filter((t) => t === "work")).toHaveLength(2);
+    const testSet = lp.sets.find((x) => x.type === "test")!;
+    expect(testSet.load).toBe(S.roundTo(S.loadFor(150, 10, 0), 5));
+  });
+
+  it("finding the weight: 4+ in reserve means 20 % more, otherwise a wider guard rail", () => {
+    expect(S.calibrationLoad(20, 10, 4, 10, 3, 2.5)).toBe(25);
+    expect(S.calibrationLoad(10, 10, 4, 10, 3, 2.5)).toBe(12.5);
+    expect(S.calibrationLoad(40, 3, 0, 10, 3, 2.5)).toBe(32.5); // only 3 reps: −20 % cap, not −10 %
+    expect(S.nextLoad(40, 3, 0, 10, 3, 2.5)).toBe(35);             // normal sets keep ±10 %
+  });
+});
+
+describe("instructions", () => {
+  it("say what to do and what to enter", () => {
+    const p = buildPrescription(planContext("gym_a", { program: "rekomp", e1rm: { lat_pulldown: 35.8 } }));
+    const how = blockInstructions(p.blocks[2]);
+    expect(how[0]).toBe("3 Sätze: 25 kg × 10 Wiederholungen. Richtig ist es, wenn danach noch 3 Wiederholungen gegangen wären.");
+    expect(how.join(" ")).toContain("Pause 2 min");
+    expect(blockInstructions(p.blocks[0])[0]).toContain("Gewicht finden");
+    const home = buildPrescription(planContext("home_strength", { program: "rekomp" }));
+    const z = home.blocks.filter((b) => b.superset === "Z");
+    expect(blockInstructions(z[0], z).at(-1)).toContain("Z2");
+    expect(blockInstructions(z[5], z).at(-1)).toContain("2 min Pause, dann die nächste Runde ab Z1");
   });
 });

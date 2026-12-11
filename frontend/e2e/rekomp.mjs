@@ -19,7 +19,7 @@ for (const b of await p.getByRole("button", { name: "Nein" }).all()) await b.cli
 await p.getByRole("button", { name: "Weiter" }).click();
 await p.getByRole("button", { name: "Männlich" }).click();
 await p.getByRole("button", { name: "Weiter" }).click();
-await p.getByRole("button", { name: "Rekomposition" }).click();
+await p.getByRole("button", { name: "Rekomposition (empfohlen)" }).click();
 await p.screenshot({ path: `${OUT}/01-onboarding-program.png` });
 await p.getByRole("button", { name: "Weiter" }).click();
 await p.getByRole("button", { name: "Los geht's" }).click();
@@ -36,7 +36,7 @@ console.log("  Latzug:", targets[2]);
 if (!targets[2].includes("25 kg")) throw new Error("Latzug start weight");
 await p.screenshot({ path: `${OUT}/03-gym-a.png`, fullPage: true });
 step("gym A prescription");
-await p.getByRole("button", { name: "Abbrechen" }).click();
+await p.getByRole("button", { name: "Abbrechen" }).evaluate((el) => el.click());
 await p.getByRole("heading", { name: "Heute", exact: true }).waitFor();
 
 await p.getByRole("button", { name: "Home-Zirkel (ohne Geräte)" }).click();

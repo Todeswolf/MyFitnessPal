@@ -107,6 +107,26 @@ nach ~6 Wochen ohne Entlastung steigt die Ermüdung. Daher:
   **technischen** Versagen.
 * Bei roter Readiness wird eine Erholungseinheit vorgeschlagen.
 
+## 8. Programm „Rekomposition“: Bewertung und Anpassungen
+
+Das empfohlene Programm basiert auf dem persönlichen Plan „Trainingsplan Rekomposition“. Der Plan
+war schon solide; die App ändert ihn an fünf Stellen.
+
+| Punkt | Plan | App | Begründung |
+|---|---|---|---|
+| Frequenz, Wdh.-Bereich | 2× Ganzkörper, 8–12 Wdh. | unverändert | Jeder Muskel 2× pro Woche ist besser als 1× (Schoenfeld 2016); 8–12 Wdh. nahe am Versagen sind zeiteffizient, ähnliche Hypertrophie über weite Bereiche (Schoenfeld 2017, 2021). |
+| Steigerung | doppelte Progression | Gewicht pro Satz aus Wdh. + Reserve (e1RM, Kalman) | Reserve-basierte Autoregulation ist mindestens gleichwertig (Helms 2018, Graham & Cleather 2021) und reagiert innerhalb der Einheit statt erst beim nächsten Mal. |
+| Gewicht finden | „im 1. Training finden“ | Probesatz-Regel: „4+“ in Reserve → +20 %, sonst Rechnung mit −20 … +25 % | Gibt eine eindeutige Anweisung statt Ausprobieren. |
+| Pausen Isolation | 60 s | 90 s | Längere Pausen (> 60 s) zeigen leichte Vorteile für Hypertrophie (Singer et al. 2024). |
+| Kniebeuge Tag B | Goblet oder Hackenschmidt | Hackenschmidt zuerst | Die Goblet Squat wird durch Hantelgewicht und Oberkörper begrenzt, die Beine nicht mehr ausreichend gefordert. |
+| Home-Zirkel | feste Übungen, 15–20 Wdh. | Varianten-Leitern bis Bulgarian Split Squat, Archer-Liegestütz, einbeiniger Hip Thrust | Muskelaufbau braucht Nähe zum Versagen; leichte Varianten mit 20+ Wdh. weit vom Versagen reizen kaum (Refalo 2023). |
+| Superman | im Zirkel | ersetzt durch Türrudern/Tischrudern | Der Zirkel hatte für den Oberkörper nur Druck-Übungen; Ziehen gleicht das aus. |
+| Phasen | Woche 1–4: 2–3 Reserve, dann 1–2 | unverändert | Nähe zum Versagen erhöht den Reiz moderat (Refalo 2023, Robinson 2024); 1–2 Reserve hält die Ermüdung klein. |
+| Testwoche | – | alle 4–6 Wochen, 10-Wdh.-Maximaltest, danach normales Training | Kein Volumenverlust: Entlastungswochen bringen Anfängern keinen Vorteil (Coleman et al. 2024). 10 statt 5 Wdh. ist sicherer und liegt im Trainingsbereich. |
+
+Ernährung (Defizit 400–500 kcal, Protein 1,6–2 g/kg, Morton 2018) und Schritte bleiben wie im Plan,
+die App erfasst sie bewusst nicht.
+
 ## Literatur (Auswahl)
 
 - ACSM (2026). Resistance Training Prescription for Muscle Function, Hypertrophy, and Physical Performance in Healthy Adults: An Overview of Reviews. *Med Sci Sports Exerc.* — Zusammenfassung: https://acsm.org/resistance-training-guidelines-update-2026/
@@ -136,6 +156,10 @@ nach ~6 Wochen ohne Entlastung steigt die Ermüdung. Daher:
 - Swinton PA, Schoenfeld BJ, Murphy A (2024). Dose–response modelling of resistance exercise across outcome domains in strength and conditioning. *Sports Med*.
 - Warburton DER et al. PAR-Q+ (aktuelle Fassung).
 - Wewege M et al. (2017). The effects of HIIT vs. MICT on body composition in overweight and obese adults. *Obes Rev* 18:635–646.
+- Coleman M et al. (2024). Gaining more from doing less? The effects of a one-week deload period during supervised resistance training on muscular adaptations. *PeerJ* 12:e16777.
+- Refalo MC et al. (2023). Influence of resistance training proximity-to-failure on skeletal muscle hypertrophy: a systematic review with meta-analysis. *Sports Med* 53:649–665.
+- Robinson ZP et al. (2024). Exploring the dose–response relationship between estimated resistance training proximity to failure, strength gain, and muscle hypertrophy. *Sports Med* 54:2209–2231.
+- Singer A et al. (2024). Give it a rest: a systematic review with Bayesian meta-analysis on the effect of inter-set rest interval duration on muscle hypertrophy. *Front Sports Act Living* 6:1429789.
 - Willis LH et al. (2012). Effects of aerobic and/or resistance training on body mass and fat mass in overweight or obese adults. *J Appl Physiol* 113:1831–1837.
 - Zourdos MC et al. (2016). Novel resistance training-specific RPE scale measuring repetitions in reserve. *J Strength Cond Res* 30:267–275.
 

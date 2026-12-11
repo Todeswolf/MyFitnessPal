@@ -81,11 +81,24 @@ export function sessionObservation(sets: SetObs[], bodyweight = false): [number,
 }
 
 // ---------------------------------------------- within-session autoregulation
-export function nextLoad(prevLoad: number, reps: number, rir: number, targetReps: number, targetRir: number, increment: number): number {
+export function nextLoad(prevLoad: number, reps: number, rir: number, targetReps: number, targetRir: number, increment: number,
+  maxStep = 0.1): number {
   if (prevLoad <= 0 || reps <= 0) return prevLoad;
   const e = epley1rm(prevLoad, reps, rir);
   let raw = loadFor(e, targetReps, targetRir);
-  raw = Math.min(Math.max(raw, prevLoad * 0.9), prevLoad * 1.1); // guard rail: ±10 % per set
+  raw = Math.min(Math.max(raw, prevLoad * (1 - maxStep)), prevLoad * (1 + maxStep)); // guard rail: ±10 % per set
+  return roundTo(raw, increment);
+}
+
+/** Finding the working weight (no estimate yet). "4+" in reserve says only "far too
+ *  light", so the next probe set is 20 % heavier (at least one step); otherwise the
+ *  e1RM rule applies with a wider guard rail (−20 % … +25 %). */
+export function calibrationLoad(prevLoad: number, reps: number, rir: number, targetReps: number, targetRir: number,
+  increment: number): number {
+  if (prevLoad <= 0 || reps <= 0) return prevLoad;
+  if (rir >= 4) return Math.max(roundTo(prevLoad * 1.2, increment), prevLoad + increment);
+  const e = epley1rm(prevLoad, reps, rir);
+  const raw = Math.min(Math.max(loadFor(e, targetReps, targetRir), prevLoad * 0.8), prevLoad * 1.25);
   return roundTo(raw, increment);
 }
 

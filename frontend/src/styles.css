@@ -157,6 +157,9 @@ textarea.input { padding: 12px 14px; min-height: 80px; resize: vertical; }
 .block.done .block-tag { background: var(--ok); color: #062814; }
 .target { font-size: 0.85rem; color: var(--muted); margin-top: 2px; }
 .cues { margin: 0; padding-left: 18px; color: var(--muted); font-size: 0.85rem; line-height: 1.5; }
+.howto { padding: 10px 12px; border-radius: 12px; background: rgba(139, 92, 246, 0.10); border: 1px solid rgba(139, 92, 246, 0.25); }
+.howto ol { margin: 6px 0 0; padding-left: 20px; font-size: 0.9rem; line-height: 1.5; }
+.howto li + li { margin-top: 4px; }
 
 .set-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1fr) 52px; gap: 8px; align-items: end; padding: 10px; border-radius: 14px; background: var(--surface-2); }
 .set-row.warmup { opacity: 0.85; }

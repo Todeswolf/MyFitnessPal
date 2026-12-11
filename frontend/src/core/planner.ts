@@ -76,10 +76,17 @@ function loadedBlock(slot: C.Slot, ctx: PlanContext, test: boolean): Block {
     rest_s: slot.rest_s ?? (slot.role === "main" ? MAIN_REST_S : ACC_REST_S),
     calibrate: e1rm === undefined, test: false, sets: [],
   };
+  const prog = C.programOf(ctx.program);
   if (test && e1rm) {
-    const load = roundTo(loadFor(e1rm, 5, 0), ex.increment_kg);
-    Object.assign(block, { test: true, target_rir: 0, rest_s: MAIN_REST_S });
+    const load = roundTo(loadFor(e1rm, prog.test_reps ?? 5, 0), ex.increment_kg);
+    Object.assign(block, { test: true, target_rir: 0, rest_s: slot.rest_s ?? MAIN_REST_S });
     block.sets = [...warmups(load, ex.increment_kg), { type: "test", load, reps: null, rir: 0 }];
+    if (prog.test_backoff) {
+      // Back to normal training after the test: the remaining work sets at the usual load.
+      const work = roundTo(loadFor(e1rm, targetReps, rir), ex.increment_kg);
+      for (let i = 1; i < slot.sets; i++) block.sets.push({ type: "work", load: work, reps: targetReps, rir });
+      block.target_rir = rir;
+    }
     return block;
   }
   const n = setsFor(slot.sets, slot.role, slot.group, ctx);

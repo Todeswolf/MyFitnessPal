@@ -26,6 +26,7 @@ for (const b of await p.getByRole("button", { name: "Nein" }).all()) await b.cli
 await p.getByRole("button", { name: "Weiter" }).click();
 await p.getByRole("button", { name: "Männlich" }).click();
 await p.getByRole("button", { name: "Weiter" }).click();
+await p.getByRole("button", { name: "Standard (mit Ausdauer)" }).click();
 await p.getByRole("button", { name: "Weiter" }).click();
 await p.getByRole("button", { name: "Los geht's" }).click();
 await p.getByRole("heading", { name: "Heute", exact: true }).waitFor();

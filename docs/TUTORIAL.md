@@ -987,7 +987,7 @@ Docker-Container und einen Tunnel statt Portfreigabe. Seine `docs/SECURITY.md` u
 
 ## 13. Tests
 
-Befehl: `npm test` (Vitest). Aktuell sind es 70 Tests in drei Dateien.
+Befehl: `npm test` (Vitest). Aktuell sind es 74 Tests in drei Dateien.
 
 ### 13.1 Warum Tests?
 

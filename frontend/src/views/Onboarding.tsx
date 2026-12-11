@@ -25,8 +25,13 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const [cat, setCat] = useState<Catalog | null>(null);
 
   useEffect(() => {
-    api<Catalog>("GET", "/api/catalog").then(setCat);
-    api<Profile>("GET", "/api/profile").then((x) => setP({ ...x, birth_year: x.birth_year ?? 1990, height_cm: x.height_cm ?? 180 }));
+    // New users start with the recommended programme (and its week plan).
+    void Promise.all([api<Catalog>("GET", "/api/catalog"), api<Profile>("GET", "/api/profile")]).then(([c, x]) => {
+      setCat(c);
+      const rec = c.programs.rekomp;
+      setP({ ...x, birth_year: x.birth_year ?? 1990, height_cm: x.height_cm ?? 180,
+        ...(rec ? { program: "rekomp", schedule: { ...rec.schedule } } : {}) });
+    });
   }, []);
   if (!p) return <div class="auth-wrap"><p class="muted center">Lade…</p></div>;
   const upd = (patch: Partial<Profile>) => setP({ ...p, ...patch });

@@ -68,4 +68,4 @@ Phasen gezählt werden) kamen mit Migration 003. Beim Wechsel zu *Rekomposition*
 Übungen ohne bisherige Schätzung die Startgewichte des Plans als e1RM an
 (`state_history.source = 'seed'`, `observation` = Startgewicht). Die Zirkel-Übungen zu Hause haben
 eigene Kapazitäts-Schlüssel (`bwcap:rk_squat`, `bwcap:rk_push`, `bwcap:rk_bridge`, `bwcap:rk_lunge`,
-`bwcap:rk_back`, `bwcap:rk_deadbug`).
+`bwcap:rk_pull`, `bwcap:rk_deadbug`; `bwcap:rk_back` aus der ersten Version).

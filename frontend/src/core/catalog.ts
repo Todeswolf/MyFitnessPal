@@ -141,7 +141,7 @@ for (const e of BW) (FAMILIES[e.family ?? ""] ??= []).push(e.id);
 export const FAMILY_NAMES: Record<string, string> = {
   push: "Drücken", squat: "Beine (Kniebeuge)", hinge: "Hüfte/Beinbeuger", pull: "Ziehen", core: "Rumpf",
   rk_squat: "Kniebeugen", rk_push: "Liegestütze", rk_bridge: "Glute Bridge", rk_lunge: "Ausfallschritte",
-  rk_back: "Rückenstrecker (Superman)", rk_deadbug: "Dead Bug",
+  rk_back: "Rückenstrecker (Superman)", rk_deadbug: "Dead Bug", rk_pull: "Rudern (Tür/Tisch)",
 };
 
 export interface Slot {
@@ -212,6 +212,12 @@ export interface Program {
   /** Start weights (kg; per hand where the exercise is per hand) for the first session. */
   seeds: Record<string, number>;
   phases: boolean; // RIR phases (weeks 1–4 technique, then progression) and a review after week 12
+  /** Benchmark: reps of the max test set (heavier = fewer reps). Default 5. */
+  test_reps?: number;
+  /** Benchmark: after the test set the normal work sets follow (no lost training week). */
+  test_backoff?: boolean;
+  /** Halve the volume of normal sessions in the benchmark week. Default true. */
+  deload?: boolean;
 }
 
 const RK = (id: string, label: string, options: string[], sets: number, rep_min: number, rep_max: number,
@@ -219,24 +225,26 @@ const RK = (id: string, label: string, options: string[], sets: number, rep_min:
   ({ slot: { ...slot(id, label, options, sets, rep_min, rep_max, role, group, test), rest_s, cues, warmup } });
 
 const RK_CIRCUIT: FamilySlot[] = [
-  { family: "rk_squat", key: "rh_squat", sets: 3, rep_min: 15, rep_max: 20, group: "lower", superset: "Z",
-    ladder: ["box_squat", "squat_bw", "squat_tempo"], start: "squat_bw", rest_s: 120 },
+  { family: "rk_squat", key: "rh_squat", sets: 3, rep_min: 10, rep_max: 20, group: "lower", superset: "Z",
+    ladder: ["box_squat", "squat_bw", "squat_tempo", "bulgarian_split_squat", "bulgarian_split_squat_tempo"], start: "squat_bw",
+    rest_s: 120, label: "Kniebeugen (einbeinig: pro Seite)" },
   { family: "rk_push", key: "rh_push", sets: 3, rep_min: 5, rep_max: 20, group: "push", superset: "Z",
-    ladder: ["pushup_incline_table", "pushup_incline_chair", "pushup", "pushup_decline"], start: "pushup_incline_chair", rest_s: 120 },
-  { family: "rk_bridge", key: "rh_bridge", sets: 3, rep_min: 15, rep_max: 20, group: "lower", superset: "Z",
-    ladder: ["glute_bridge", "single_leg_bridge"], start: "glute_bridge", rest_s: 120 },
-  { family: "rk_lunge", key: "rh_lunge", sets: 3, rep_min: 8, rep_max: 10, group: "lower", superset: "Z",
+    ladder: ["pushup_incline_table", "pushup_incline_chair", "pushup", "pushup_decline", "pushup_archer"], start: "pushup_incline_chair", rest_s: 120 },
+  { family: "rk_bridge", key: "rh_bridge", sets: 3, rep_min: 10, rep_max: 20, group: "lower", superset: "Z",
+    ladder: ["glute_bridge", "hip_thrust_sofa", "single_leg_bridge", "single_leg_hip_thrust"], start: "glute_bridge", rest_s: 120 },
+  { family: "rk_lunge", key: "rh_lunge", sets: 3, rep_min: 8, rep_max: 12, group: "lower", superset: "Z",
     ladder: ["reverse_lunge_assisted", "reverse_lunge", "reverse_lunge_slow"], start: "reverse_lunge", rest_s: 120,
     label: "Ausfallschritte (pro Seite)" },
-  { family: "rk_back", key: "rh_back", sets: 3, rep_min: 10, rep_max: 15, group: "pull", superset: "Z",
-    ladder: ["superman", "superman_hold"], start: "superman", rest_s: 120 },
+  // Pulling instead of the superman: the circuit otherwise has only pushing for the upper body.
+  { family: "rk_pull", key: "rh_pull", sets: 3, rep_min: 6, rep_max: 20, group: "pull", superset: "Z",
+    ladder: ["prone_ytw", "door_towel_row", "table_row_bent", "table_row", "table_row_elevated"], start: "door_towel_row", rest_s: 120 },
   { family: "rk_deadbug", key: "rh_core", sets: 3, rep_min: 8, rep_max: 10, group: "core", superset: "Z",
     ladder: ["deadbug_legs", "deadbug"], start: "deadbug_legs", rest_s: 120, label: "Dead Bug (pro Seite)" },
 ];
 
 export const PROGRAMS: Record<string, Program> = {
   standard: {
-    id: "standard", name: "Standard (adaptiv)",
+    id: "standard", name: "Standard (mit Ausdauer)",
     description: "2 Gym-Tage (Kniebeuge/Drücken, Kreuzheben/Ziehen), Körpergewichts-Kraft, Intervalle und lockere Ausdauer.",
     gym: { gym_a: GYM_SESSIONS.gym_a.map((s) => ({ slot: s })), gym_b: GYM_SESSIONS.gym_b.map((s) => ({ slot: s })) },
     home: HOME_STRENGTH,
@@ -245,8 +253,9 @@ export const PROGRAMS: Record<string, Program> = {
     titles: {}, seeds: {}, phases: false,
   },
   rekomp: {
-    id: "rekomp", name: "Rekomposition",
-    description: "Fett abbauen, Muskeln aufbauen: 2× Ganzkörper im Gym, 1–2× Zirkel zu Hause, ca. 3 h pro Woche.",
+    id: "rekomp", name: "Rekomposition (empfohlen)",
+    description: "Fett abbauen, Muskeln aufbauen: 2× Ganzkörper im Gym (je ca. 60 min), 1–2× Zirkel zu Hause (25–30 min). "
+      + "Dazu täglich 8.000–10.000 Schritte.",
     gym: {
       gym_a: [
         RK("ra_legpress", "Beinpresse", ["leg_press"], 3, 8, 12, "main", "lower", true, 120,
@@ -259,20 +268,20 @@ export const PROGRAMS: Record<string, Program> = {
           ["Hüfte nach hinten, Rücken gerade", "Dehnung hinten im Oberschenkel"]),
         RK("ra_shoulder", "Schulterdrücken", ["machine_shoulder_press", "db_shoulder_press"], 2, 10, 12, "accessory", "push", false, 90,
           ["Nicht ins Hohlkreuz gehen"]),
-        RK("ra_triceps", "Trizeps", ["triceps_pushdown"], 2, 10, 15, "accessory", "push", false, 60,
+        RK("ra_triceps", "Trizeps", ["triceps_pushdown"], 2, 10, 15, "accessory", "push", false, 90,
           ["Oberarme bleiben am Körper"]),
         { fam: { family: "core", key: "ra_core", sets: 3, rep_min: 0, rep_max: 0, group: "core", superset: null, rest_s: 60 } },
       ],
       gym_b: [
-        RK("rb_squat", "Kniebeuge", ["goblet_squat", "hack_squat"], 3, 8, 12, "main", "lower", true, 120,
+        RK("rb_squat", "Kniebeuge", ["hack_squat", "goblet_squat"], 3, 8, 12, "main", "lower", true, 120,
           ["So tief wie möglich mit geradem Rücken"], true),
         RK("rb_row", "Rudern sitzend", ["machine_row", "cable_row"], 3, 8, 12, "main", "pull", true, 120,
           ["Schulterblätter zuerst nach hinten ziehen"]),
         RK("rb_incline", "Schrägbankdrücken", ["db_incline_press"], 3, 8, 12, "main", "push", true, 120, ["Bank auf 30°"]),
         RK("rb_legcurl", "Beinbeuger", ["leg_curl"], 3, 10, 15, "accessory", "lower", false, 90, ["Langsam ablassen"]),
-        RK("rb_facepull", "Face Pulls", ["face_pull"], 2, 12, 15, "accessory", "pull", false, 60,
+        RK("rb_facepull", "Face Pulls", ["face_pull"], 2, 12, 15, "accessory", "pull", false, 90,
           ["Für die Haltung", "Seil zur Stirn ziehen"]),
-        RK("rb_curl", "Bizeps-Curls", ["biceps_curl", "db_biceps_curl"], 2, 10, 12, "accessory", "pull", false, 60,
+        RK("rb_curl", "Bizeps-Curls", ["biceps_curl", "db_biceps_curl"], 2, 10, 12, "accessory", "pull", false, 90,
           ["Ohne Schwung aus dem Rücken"]),
         { fam: { family: "rk_deadbug", key: "rb_core", sets: 3, rep_min: 8, rep_max: 10, group: "core", superset: null,
           ladder: ["deadbug_legs", "deadbug"], start: "deadbug", rest_s: 60, label: "Dead Bug (pro Seite)" } },
@@ -291,7 +300,7 @@ export const PROGRAMS: Record<string, Program> = {
       bench_home: "Benchmark Home-Zirkel",
     },
     seeds: { lat_pulldown: 25, machine_row: 27.5, db_incline_press: 13, biceps_curl: 20 },
-    phases: true,
+    phases: true, test_reps: 10, test_backoff: true, deload: false,
   },
 };
 
