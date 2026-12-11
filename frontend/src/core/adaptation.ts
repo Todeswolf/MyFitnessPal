@@ -139,6 +139,15 @@ export function targetRir(week: number, role: string, deload: boolean): number {
   return ({ 1: 3, 2: 2, 3: 2 } as Record<number, number>)[week] ?? 1;
 }
 
+/** "Rekomposition" phases: weeks 1–4 of the programme learn technique with 2–3 reps
+ *  in reserve; from week 5 on 1–2 in reserve. Within a block the first week is easier. */
+export function phasedRir(programWeek: number, week: number, role: string, deload: boolean): number {
+  if (deload) return 3;
+  if (programWeek <= 4) return week === 1 ? 3 : 2;
+  if (role === "bodyweight") return 2;
+  return week === 1 ? 2 : 1;
+}
+
 export interface GroupResult { group: string; progress: number | null; recovered: boolean; adherence: number | null }
 
 export const PROGRESS_THRESHOLD = 0.02;

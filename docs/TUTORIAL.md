@@ -225,7 +225,7 @@ MyFitnessPal/
 │       │   ├── storage.ts      IndexedDB, dauerhafter Speicher, Tab-Sperre
 │       │   ├── exporter.ts     CSV + ZIP
 │       │   ├── num.ts, dates.ts  Hilfsfunktionen (Rundung, Datum)
-│       │   ├── migrations/     001_init.sql, 002_local.sql
+│       │   ├── migrations/     001_init.sql, 002_local.sql, 003_program.sql
 │       │   ├── fixtures/       Referenzdaten für Tests
 │       │   └── *.test.ts       Tests (Vitest)
 │       ├── lib/                api.ts (Start, Speichern, Backup), store.ts, types.ts
@@ -315,9 +315,10 @@ export function migrate(db: DB): number {
 
 - `001_init.sql` ist das Schema der Server-Version, **unverändert**.
 - `002_local.sql` löscht die Login-Tabellen, die lokal nicht mehr gebraucht werden.
+- `003_program.sql` ergänzt im Profil die Programmwahl (Standard oder Rekomposition).
 
 Dadurch kann man ein Backup der alten Server-Version einspielen: Es hat Version 1 und wird beim
-Öffnen automatisch auf Version 2 migriert (Test: `imports an export of the former server`).
+Öffnen automatisch auf die aktuelle Version migriert (Test: `imports an export of the former server`).
 
 **Regeln:**
 - Eine veröffentlichte Migration ändert man nie wieder. Neue Änderung heißt neue Datei.
@@ -986,7 +987,7 @@ Docker-Container und einen Tunnel statt Portfreigabe. Seine `docs/SECURITY.md` u
 
 ## 13. Tests
 
-Befehl: `npm test` (Vitest). Aktuell sind es 64 Tests in drei Dateien.
+Befehl: `npm test` (Vitest). Aktuell sind es 70 Tests in drei Dateien.
 
 ### 13.1 Warum Tests?
 
@@ -1140,6 +1141,12 @@ Zusätzlich vergleicht ein Test `pyRound` mit **4000 Fällen**, die echtes Pytho
 > **Lektion:** „Gleiche Formel“ heißt nicht „gleiches Ergebnis“. Runden, Ganzzahldivision,
 > Sortierung, Datum und Zeitzonen unterscheiden sich zwischen Sprachen. Ohne Golden Master
 > hätte niemand den Rundungsfehler je bemerkt.
+
+**Und wenn die App später wächst?** Als das Programm „Rekomposition“ dazukam, bekam das Profil
+zwei neue Felder (`program`, `program_start`). Der Referenztest erlaubt genau diese Felder
+zusätzlich (`ADDED_KEYS` in `scenario.test.ts`). Alles, was die Referenz enthält, muss aber weiter
+exakt stimmen. So beweist derselbe Test, dass das Standardprogramm durch die Erweiterung
+unverändert geblieben ist.
 
 ### 14.5 Wann du diese Technik brauchst
 
@@ -1514,7 +1521,7 @@ Erfasse „Motivation“ (1–5) im Check-in.
 3. `services.ts` → `putReadiness`: Spalte im INSERT/UPDATE ergänzen.
 4. `Today.tsx` → `ReadinessForm` um eine Zeile erweitern.
 5. Einen Test in `api.test.ts` schreiben, außerdem einen Test, dass ein altes Backup
-   (Version 2) migriert wird.
+   (Version 3) migriert wird.
 
 ### Übung 3: Wochenziel für Schritte (mittel)
 Zeige im Heute-Screen den 7-Tage-Durchschnitt der Schritte und ein Ziel (z. B. 8000).

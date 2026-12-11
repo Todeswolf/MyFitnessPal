@@ -31,6 +31,11 @@ function request(o: Op): [string, string, unknown?] {
   throw new Error("unknown op " + o.op);
 }
 
+/** Fields added after the reference was recorded (the programme choice). They may
+ *  appear in the port's output without appearing in the reference; every field the
+ *  reference has must still match exactly. */
+const ADDED_KEYS = new Set(["program", "program_start"]);
+
 /** Structural equality with a tiny relative tolerance for floats. Returns a path on mismatch. */
 function diff(a: any, b: any, path = "$"): string | null {
   if (typeof a === "number" && typeof b === "number") {
@@ -40,7 +45,7 @@ function diff(a: any, b: any, path = "$"): string | null {
     return a === b ? null : `${path}: ${JSON.stringify(a)} !== ${JSON.stringify(b)}`;
   }
   if (Array.isArray(a) !== Array.isArray(b)) return `${path}: array vs object`;
-  const ka = Object.keys(a).sort(), kb = Object.keys(b).sort();
+  const ka = Object.keys(a).filter((k) => k in b || !ADDED_KEYS.has(k)).sort(), kb = Object.keys(b).sort();
   if (ka.join() !== kb.join()) return `${path}: keys [${ka}] !== [${kb}]`;
   for (const k of ka) {
     const d = diff(a[k], b[k], `${path}.${k}`);

@@ -46,15 +46,38 @@ export class Services {
       birth_year: r.birth_year, sex: r.sex, height_cm: r.height_cm, experience: r.experience,
       low_impact: !!r.low_impact, cardio_test: r.cardio_test as "cooper" | "ukk",
       schedule: JSON.parse(r.schedule_json) as Record<string, string>,
-      slot_choices: { ...C.defaultSlotChoices(), ...JSON.parse(r.slot_choices_json) } as Record<string, string>,
+      slot_choices: { ...C.defaultSlotChoices(r.program), ...JSON.parse(r.slot_choices_json) } as Record<string, string>,
       equipment: JSON.parse(r.equipment_json) as Record<string, boolean>,
       parq: JSON.parse(r.parq_json ?? "null"),
       onboarded: !!r.onboarded,
+      program: (r.program ?? "standard") as string,
+      program_start: (r.program_start ?? null) as string | null,
     };
   }
 
-  updateProfile(data: Record<string, any>) {
+  /** Weeks since the programme was chosen, 1 = first week. */
+  programWeek(prof: { program_start: string | null }, today: string): number {
+    return prof.program_start ? Math.max(1, Math.floor(diffDays(today, prof.program_start) / 7) + 1) : 1;
+  }
+
+  /** Start weights of a programme, for exercises the app has no estimate for yet.
+   *  The seed is the e1RM at which the first prescription equals the start weight. */
+  private seedProgram(program: string, today: string) {
+    const prog = C.programOf(program);
+    for (const [exId, load] of Object.entries(prog.seeds)) {
+      const key = `e1rm:${exId}`;
+      if (this.getState(key)) continue;
+      const slot = C.gymSlots(prog).find((s) => s.options.includes(exId));
+      if (!slot) continue;
+      const reps = slot.rep_min + Math.floor((slot.rep_max - slot.rep_min) / 2);
+      const e1rm = S.epley1rm(load, reps, 3);
+      this.setState(key, { value: e1rm, variance: (0.1 * e1rm) ** 2, d: today, source: "seed", observation: load });
+    }
+  }
+
+  updateProfile(data: Record<string, any>, today: string = iso(this.env.now()).slice(0, 10)) {
     const cur: Record<string, any> = this.getProfile();
+    const switched = data.program !== undefined && data.program !== null && data.program !== cur.program;
     for (const [k, v] of Object.entries(data)) if (v !== null && v !== undefined) cur[k] = v;
     for (const [sid, ex] of Object.entries(cur.slot_choices as Record<string, string>)) {
       if (!(sid in C.SLOTS) || !C.SLOTS[sid].options.includes(ex)) throw new Invalid(`Ungültige Übungswahl für ${sid}`);
@@ -69,6 +92,10 @@ export class Services {
       + " schedule_json=?, slot_choices_json=?, equipment_json=?, parq_json=?, onboarded=?, updated_at=? WHERE user_id=?",
       [cur.birth_year, cur.sex, cur.height_cm, cur.experience, cur.low_impact ? 1 : 0, cur.cardio_test,
         J(sched), J(cur.slot_choices), J(cur.equipment), J(cur.parq), cur.onboarded ? 1 : 0, this.stamp(), UID]);
+    if (switched) {
+      this.db.run("UPDATE profile SET program=?, program_start=? WHERE user_id=?", [cur.program, today, UID]);
+      this.seedProgram(cur.program, today);
+    }
     return this.getProfile();
   }
 
@@ -255,8 +282,12 @@ export class Services {
     const prof = this.getProfile();
     const groups: Record<string, number[]> = { lower: [], push: [], pull: [], core: [] };
     const keyGroup = new Map<string, string>();
-    for (const s of Object.values(C.SLOTS)) for (const ex of s.options) if (!keyGroup.has(`e1rm:${ex}`)) keyGroup.set(`e1rm:${ex}`, s.group);
-    for (const fs of C.HOME_STRENGTH) keyGroup.set(`bwcap:${fs.family}`, fs.group);
+    const prog = C.programOf(prof.program);
+    for (const s of C.gymSlots(prog)) for (const ex of s.options) if (!keyGroup.has(`e1rm:${ex}`)) keyGroup.set(`e1rm:${ex}`, s.group);
+    for (const items of Object.values(prog.gym)) {
+      for (const it of items) if ("fam" in it && it.fam.family !== "core") keyGroup.set(`bwcap:${it.fam.family}`, it.fam.group);
+    }
+    for (const fs of prog.home) keyGroup.set(`bwcap:${fs.family}`, fs.group);
     const details: Record<string, number> = {};
     for (const [key, grp] of keyGroup) {
       const endV = this.db.get("SELECT value FROM state_history WHERE user_id=? AND key=? ORDER BY id DESC LIMIT 1", [UID, key]);
@@ -353,19 +384,19 @@ export class Services {
     }
     return {
       date: today, suggestion, scheduled_kind: kind, alternatives: [...alt].sort(), readiness, mesocycle: meso, week,
-      open_workout: openW ?? null, body: this.bodySummary(today), onboarded: prof.onboarded, workout_types: C.WORKOUT_TYPES,
+      open_workout: openW ?? null, body: this.bodySummary(today), onboarded: prof.onboarded, workout_types: C.workoutTypes(prof.program),
     };
   }
 
   // -------------------------------------------------------------- workouts
-  buildContext(wtype: string, meso: ReturnType<Services["mesoDict"]>, readinessCls: A.RClass): PlanContext {
+  buildContext(wtype: string, meso: ReturnType<Services["mesoDict"]>, readinessCls: A.RClass, today: string): PlanContext {
     const prof = this.getProfile();
     const ctx = planContext(wtype, {
       week: Math.min(meso.week, 6),
       deload: meso.status === "benchmark" && !wtype.startsWith("bench_") && wtype !== "recovery",
       readiness: readinessCls, slot_choices: prof.slot_choices, volume_adj: meso.volume_adj,
       bodyweight_kg: this.currentBodyweight(), equipment: prof.equipment, low_impact: prof.low_impact,
-      cardio_test: prof.cardio_test,
+      cardio_test: prof.cardio_test, program: prof.program, program_week: this.programWeek(prof, today),
     });
     for (const r of this.db.all("SELECT * FROM model_state WHERE user_id=?", [UID])) {
       const k = r.key as string;
@@ -390,7 +421,7 @@ export class Services {
     const meso = this.ensureMesocycle(today);
     const rd = this.getReadiness(today);
     const cls = (rd ? rd.class : "green") as A.RClass;
-    const pres = buildPrescription(this.buildContext(wtype, meso, cls));
+    const pres = buildPrescription(this.buildContext(wtype, meso, cls, today));
     const wid = this.env.newId();
     this.db.run(
       "INSERT INTO workouts (id, user_id, mesocycle_id, meso_week, date, type, status, started_at, readiness_class,"
@@ -629,4 +660,6 @@ export const SET_FIELDS = ["block_key", "exercise_id", "set_index", "set_type", 
 
 export const REFERENCE_VARIATION: Record<string, string> = {
   push: "pushup", squat: "bulgarian_split_squat", hinge: "single_leg_hip_thrust", pull: "door_towel_row",
+  rk_squat: "squat_bw", rk_push: "pushup", rk_bridge: "glute_bridge", rk_lunge: "reverse_lunge",
+  rk_back: "superman", rk_deadbug: "deadbug",
 };

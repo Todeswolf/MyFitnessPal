@@ -10,6 +10,11 @@ funktionieren immer offline. Die App-Dateien kommen kostenlos von GitHub Pages.
 
 ## Was die App macht
 
+- **Zwei Programme** (umschaltbar unter Profil):
+  - *Standard (adaptiv):* Gym A/B mit Grundübungen, Körpergewichts-Kraft, Intervalle, Zone 2.
+  - *Rekomposition:* 2× Ganzkörper im Gym (je 7 Übungen), 1–2× Zirkel zu Hause ohne Geräte,
+    Startgewichte aus dem ersten Training, Phase 1 (Woche 1–4, 2–3 Wdh. Reserve), Phase 2
+    (ab Woche 5, 1–2 Wdh. Reserve), Hinweis zur Überprüfung nach Woche 12.
 - **Heute-Screen:**
   - 30-Sekunden-Check-in (Schlaf, Energie, Muskelkater, Stress). Danach passt die App die
     Einheit an deinen persönlichen Normalwert an.
@@ -67,7 +72,7 @@ GitHub Pages  ── liefert einmal die App-Dateien (HTML/JS/CSS/WASM) ──▶
 cd frontend
 npm install
 npm run dev      # http://localhost:5173
-npm test         # 64 Tests, u. a. 16 Wochen Referenzszenario gegen die Python-Version
+npm test         # 70 Tests, u. a. 16 Wochen Referenzszenario gegen die Python-Version
 npm run build    # → frontend/dist
 ```
 

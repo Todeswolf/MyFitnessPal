@@ -1,7 +1,7 @@
 // Integration tests of the local "API" (router + services + SQLite).
 import initSqlJs, { type SqlJsStatic } from "sql.js";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { DB, MIGRATIONS, openDatabase, splitSql } from "./db";
+import { DB, MIGRATIONS, openDatabase, SCHEMA_VERSION, splitSql } from "./db";
 import { crc32, csvZip, tableCsv } from "./exporter";
 import { ApiError, LocalApi } from "./router";
 
@@ -90,6 +90,96 @@ describe("workouts", () => {
   });
 });
 
+describe("programme Rekomposition", () => {
+  const rekomp = () => {
+    call("PUT", `/api/body/${today}`, { weight_kg: 90 });
+    const cat = call("GET", "/api/catalog");
+    return call("PUT", "/api/profile", { program: "rekomp", schedule: cat.programs.rekomp.schedule });
+  };
+  const logAll = (w: any) => {
+    for (const b of w.prescription.blocks) {
+      b.sets.forEach((st: any, si: number) => {
+        const body: Record<string, unknown> = { block_key: b.key, exercise_id: b.exercise_id, set_index: si, set_type: st.type };
+        if (b.kind === "loaded") Object.assign(body, { load_kg: st.load ?? 20, reps: 10, rir: 2 });
+        else if (b.kind === "bodyweight") Object.assign(body, { reps: 12, rir: 2 });
+        else if (b.kind === "hold") Object.assign(body, { seconds: 30 });
+        call("PUT", `/api/workouts/${w.id}/sets/${uuid()}`, body);
+      });
+    }
+  };
+
+  it("switching records the start date and seeds the plan's start weights", () => {
+    const p = rekomp();
+    expect([p.program, p.program_start]).toEqual(["rekomp", today]);
+    expect(p.schedule).toEqual({ 0: "gym", 1: "rest", 2: "home_strength", 3: "gym", 4: "rest", 5: "home_strength", 6: "rest" });
+    expect(db.get("SELECT source FROM state_history WHERE key='e1rm:lat_pulldown'")?.source).toBe("seed");
+    // Saving the profile again (same programme) keeps the start date.
+    today = "2026-03-09";
+    expect(call("PUT", "/api/profile", { program: "rekomp" }).program_start).toBe("2026-03-02");
+    today = "2026-03-02";
+  });
+
+  it("gym A follows the plan: 7 exercises, start weights, warm-up only before the first", () => {
+    rekomp();
+    expect(call("GET", "/api/today").suggestion).toBe("gym_a");
+    const w = call("POST", "/api/workouts", { type: "gym_a" });
+    const p = w.prescription;
+    expect(p.title).toBe("Gym A – Beine, Brust, Rücken");
+    expect(p.blocks.map((b: any) => b.exercise_id)).toEqual(
+      ["leg_press", "db_bench_press", "lat_pulldown", "db_romanian_deadlift", "machine_shoulder_press", "triceps_pushdown", "plank"]);
+    const pull = p.blocks[2];
+    expect([pull.rep_min, pull.rep_max, pull.rest_s, pull.target_rir]).toEqual([8, 12, 120, 3]);
+    expect(pull.sets.every((x: any) => x.type === "work" && x.load === 25)).toBe(true);
+    expect(p.blocks[0].calibrate).toBe(true);
+    expect(p.blocks.filter((b: any) => b.sets.some((x: any) => x.type === "warmup")).length).toBeLessThanOrEqual(1);
+    expect(p.notes.some((x: string) => x.startsWith("Phase 1 (Woche 1 von 4)"))).toBe(true);
+  });
+
+  it("gym B uses its own exercises and the seeded weights", () => {
+    rekomp();
+    const p = call("POST", "/api/workouts", { type: "gym_b" }).prescription;
+    expect(p.blocks.map((b: any) => b.key)).toEqual(["rb_squat", "rb_row", "rb_incline", "rb_legcurl", "rb_facepull", "rb_curl", "rb_core"]);
+    expect([25, 30]).toContain(p.blocks[1].sets[0].load); // 27.5 kg on a 5 kg stack
+    expect(p.blocks[2].sets[0].load).toBe(14);  // 13 kg per hand rounded to 2 kg dumbbell steps
+    expect(p.blocks[5].sets[0].load).toBe(20);
+    expect(p.blocks[6]).toMatchObject({ kind: "bodyweight", family: "rk_deadbug", exercise_id: "deadbug" });
+  });
+
+  it("home is a 3-round circuit of the six plan exercises", () => {
+    rekomp();
+    const p = call("POST", "/api/workouts", { type: "home_strength" }).prescription;
+    expect(p.blocks.map((b: any) => b.exercise_id)).toEqual(
+      ["squat_bw", "pushup_incline_chair", "glute_bridge", "reverse_lunge", "superman", "deadbug_legs"]);
+    expect(p.blocks.every((b: any) => b.superset === "Z" && b.sets.length === 3 && b.rest_s === 120)).toBe(true);
+    expect(p.notes.some((x: string) => x.startsWith("Zirkel"))).toBe(true);
+  });
+
+  it("finishing learns per exercise; progress and block closing work", () => {
+    rekomp();
+    for (const t of ["gym_a", "gym_b", "home_strength"]) {
+      const w = call("POST", "/api/workouts", { type: t });
+      logAll(w);
+      const r = call("POST", `/api/workouts/${w.id}/finish`, { session_rpe: 7, duration_min: 55 });
+      expect(r.changes.length).toBeGreaterThan(3);
+    }
+    const pr = call("GET", "/api/progress");
+    expect(pr.strength["bwcap:rk_push"].label).toContain("Liegestütz");
+    expect(pr.strength["e1rm:triceps_pushdown"].points.length).toBe(1);
+    // Five weeks later the block is evaluated with the plan's exercises.
+    today = "2026-04-06";
+    expect(() => call("GET", "/api/today")).not.toThrow();
+    today = "2026-03-02";
+  });
+
+  it("phase 2 (from programme week 5) lowers the reps in reserve", () => {
+    rekomp();
+    today = "2026-04-07";
+    const p = call("POST", "/api/workouts", { type: "gym_a" }).prescription;
+    expect(p.notes.some((x: string) => x.startsWith("Phase 2"))).toBe(true);
+    today = "2026-03-02";
+  });
+});
+
 describe("database file", () => {
   it("imports an export of the former server (schema v1 with login tables)", () => {
     const old = new DB(new SQL.Database());
@@ -99,7 +189,7 @@ describe("database file", () => {
     old.run("INSERT INTO body_metrics (user_id, date, weight_kg, created_at) VALUES (1, '2026-01-02', 91.5, 'x')");
     const bytes = old.export();
     const imported = openDatabase(SQL, bytes);
-    expect(imported.scalar("PRAGMA user_version")).toBe(2);
+    expect(imported.scalar("PRAGMA user_version")).toBe(SCHEMA_VERSION);
     expect(imported.scalar("SELECT COUNT(*) FROM sqlite_master WHERE name IN ('auth_sessions','audit_log')")).toBe(0);
     expect(imported.scalar("SELECT weight_kg FROM body_metrics")).toBe(91.5);
   });

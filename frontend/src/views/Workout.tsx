@@ -124,7 +124,8 @@ function BlockCard({ b, idx, a, update, catalog, done, workoutId }: {
   const open = a.openBlock === b.key;
   const exId = a.variation[b.key] ?? b.exercise_id ?? b.key;
   const exName = catalog?.exercises[exId]?.name ?? b.name;
-  const tag = b.superset ? `${b.superset}${b.key.endsWith("push") || b.key.endsWith("squat") ? 1 : 2}` : String(idx + 1);
+  const group = b.superset ? a.workout.prescription.blocks.filter((o) => o.superset === b.superset) : [];
+  const tag = b.superset ? `${b.superset}${group.findIndex((o) => o.key === b.key) + 1}` : String(idx + 1);
 
   const logSet = (i: number, vals: Draft, s: PresSet) => {
     const key = k(b.key, i);
@@ -156,17 +157,26 @@ function BlockCard({ b, idx, a, update, catalog, done, workoutId }: {
       }
       // --- rest timer and superset flow
       const blocks = x.workout.prescription.blocks;
-      const partner = b.superset ? blocks.find((o) => o.superset === b.superset && o.key !== b.key) : undefined;
+      // Superset (A1/A2) or circuit (Z1…Z6): after a set, go on to the next exercise of
+      // the group that still has this round open; after the last one, rest, then round 2.
+      const members = b.superset ? blocks.filter((o) => o.superset === b.superset) : [];
+      const partner = members.length > 1 ? members : undefined;
+      const after = members.slice(members.findIndex((o) => o.key === b.key) + 1);
+      const nextInRound = after.find((o) => o.sets[i] && !x.logged[k(o.key, i)]);
       const lastOfBlock = b.sets.every((_, j) => b.sets[j].type === "warmup" || x.logged[k(b.key, j)]);
       let rest = s.type === "warmup" ? 60 : b.rest_s ?? 90;
-      if (partner && partner.sets[i] && !x.logged[k(partner.key, i)]) {
-        x.openBlock = partner.key;
+      if (nextInRound) {
+        x.openBlock = nextInRound.key;
         rest = 20;
-      } else if (lastOfBlock) {
+      } else if (lastOfBlock && members.every((o) => o.sets.every((_, j) => o.sets[j].type === "warmup" || x.logged[k(o.key, j)]))) {
+        const next = blocks.find((o) => o.sets.some((ss, j) => ss.type !== "warmup" && !x.logged[k(o.key, j)]));
+        x.openBlock = next?.key ?? null;
+      } else if (lastOfBlock && !partner) {
         const next = blocks.find((o) => o.sets.some((ss, j) => ss.type !== "warmup" && !x.logged[k(o.key, j)]));
         x.openBlock = next?.key ?? null;
       } else if (partner) {
-        x.openBlock = blocks.find((o) => o.superset === b.superset)!.key;
+        const first = members.find((o) => o.sets.some((ss, j) => ss.type !== "warmup" && !x.logged[k(o.key, j)]));
+        x.openBlock = first?.key ?? null;
       }
       if (["loaded", "bodyweight", "hold"].includes(b.kind) && !(lastOfBlock && !partner && s.type === "test")) {
         x.restUntil = Date.now() + rest * 1000;

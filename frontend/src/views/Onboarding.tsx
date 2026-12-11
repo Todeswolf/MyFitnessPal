@@ -1,9 +1,9 @@
 import { useEffect, useState } from "preact/hooks";
 import { Seg, Stepper } from "../components/ui";
 import { api } from "../lib/api";
-import type { Profile } from "../lib/types";
+import type { Catalog, Profile } from "../lib/types";
 import { localToday } from "../core/dates";
-import { ScheduleEditor, pickAndImport } from "./Settings";
+import { ProgramPicker, ScheduleEditor, pickAndImport } from "./Settings";
 
 // Short pre-participation screening, adapted from PAR-Q+ (2023) key questions.
 const PARQ: [string, string][] = [
@@ -22,8 +22,10 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const [weight, setWeight] = useState<number | null>(85);
   const [parq, setParq] = useState<Record<string, boolean>>({});
   const [err, setErr] = useState<string | null>(null);
+  const [cat, setCat] = useState<Catalog | null>(null);
 
   useEffect(() => {
+    api<Catalog>("GET", "/api/catalog").then(setCat);
     api<Profile>("GET", "/api/profile").then((x) => setP({ ...x, birth_year: x.birth_year ?? 1990, height_cm: x.height_cm ?? 180 }));
   }, []);
   if (!p) return <div class="auth-wrap"><p class="muted center">Lade…</p></div>;
@@ -38,7 +40,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       await api("PUT", "/api/profile", {
         birth_year: p.birth_year, sex: p.sex, height_cm: p.height_cm, experience: p.experience,
         low_impact: p.low_impact, cardio_test: p.cardio_test, schedule: p.schedule, equipment: p.equipment,
-        parq, onboarded: true,
+        parq, onboarded: true, program: p.program,
       });
       onDone();
     } catch (e: any) { setErr(e.message); }
@@ -83,6 +85,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
 
     <div class="stack lg">
       <h1>Deine Woche</h1>
+      {cat?.programs && <ProgramPicker cat={cat} value={p.program} onChange={(v) => upd({ program: v, schedule: { ...cat.programs[v].schedule } })} />}
       <p class="muted">2 Gym-Tage, der Rest zu Hause. Gym A/B wechseln sich automatisch ab – auch wenn du mal einen Tag verschiebst.</p>
       <ScheduleEditor schedule={p.schedule} onChange={(s) => upd({ schedule: s })} />
       <div class="row"><button class="btn ghost" onClick={() => setStep(1)}>Zurück</button>

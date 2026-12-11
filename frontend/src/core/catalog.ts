@@ -66,6 +66,14 @@ const GYM: Exercise[] = [
 
   ex("pallof_press", "Pallof Press (Kabel)", "loaded", "core", ["Becken stabil, nicht verdrehen"], { increment_kg: 2.5 }),
   ex("cable_crunch", "Kabel-Crunch", "loaded", "core", [], { increment_kg: 5.0 }),
+
+  // Added for the "Rekomposition" programme.
+  ex("db_incline_press", "Schrägbankdrücken (Kurzhanteln)", "loaded", "h_push", ["Bank auf 30°"], { increment_kg: 2.0, per_hand: true }),
+  ex("db_romanian_deadlift", "Rumänisches Kreuzheben (Kurzhanteln)", "loaded", "hinge", ["Hüfte nach hinten, Rücken gerade"], { increment_kg: 2.0, per_hand: true }),
+  ex("triceps_pushdown", "Trizepsdrücken am Kabel", "loaded", "arms", ["Oberarme bleiben am Körper"], { increment_kg: 2.5 }),
+  ex("face_pull", "Face Pulls am Kabel", "loaded", "h_pull", ["Seil zur Stirn ziehen"], { increment_kg: 2.5 }),
+  ex("biceps_curl", "Bizeps-Curls (SZ-Stange)", "loaded", "arms", ["Ohne Schwung aus dem Rücken"], { increment_kg: 2.5 }),
+  ex("db_biceps_curl", "Bizeps-Curls (Kurzhanteln)", "loaded", "arms", ["Ohne Schwung aus dem Rücken"], { increment_kg: 2.0, per_hand: true }),
 ];
 
 // ------------------------------------------- home bodyweight ladders (easy -> hard)
@@ -112,6 +120,17 @@ const BW: Exercise[] = [
   bw("plank_long_lever", "Plank mit Ellbogen vor dem Kopf", "core", "core", null),
   bw("plank_rkc", "RKC-Plank (maximale Spannung)", "core", "core", null),
   bw("hollow_hold", "Hollow Body Hold", "core", "core", null, ["Lendenwirbel am Boden"]),
+
+  // "Rekomposition" circuit. Own families, so the standard ladders stay as they are;
+  // the circuit ladders below may also reuse standard variations. Heuristic factors.
+  bw("box_squat", "Kniebeuge auf Stuhl (hinsetzen, aufstehen)", "squat", "rk_squat", 0.40),
+  bw("squat_tempo", "Kniebeuge 3 s ablassen, 1 s halten", "squat", "rk_squat", 0.56, ["3 s ablassen, unten 1 s halten"]),
+  bw("reverse_lunge_assisted", "Ausfallschritt rückwärts (am Türrahmen)", "squat", "rk_lunge", 0.58, ["Am Türrahmen festhalten"]),
+  bw("reverse_lunge_slow", "Ausfallschritt rückwärts, langsam ablassen", "squat", "rk_lunge", 0.70, ["3 s ablassen"]),
+  bw("superman", "Superman (Bauchlage)", "hinge", "rk_back", 0.15, ["Arme und Beine gleichzeitig heben"]),
+  bw("superman_hold", "Superman, 2 s oben halten", "hinge", "rk_back", 0.20, ["Oben 2 s halten"]),
+  bw("deadbug_legs", "Dead Bug (nur Beine)", "core", "rk_deadbug", 0.10, ["Unterer Rücken bleibt am Boden"]),
+  bw("deadbug", "Dead Bug (Arme und Beine)", "core", "rk_deadbug", 0.14, ["Unterer Rücken bleibt am Boden"]),
 ];
 
 export const EXERCISES: Record<string, Exercise> = Object.fromEntries([...GYM, ...BW].map((e) => [e.id, e]));
@@ -121,6 +140,8 @@ for (const e of BW) (FAMILIES[e.family ?? ""] ??= []).push(e.id);
 
 export const FAMILY_NAMES: Record<string, string> = {
   push: "Drücken", squat: "Beine (Kniebeuge)", hinge: "Hüfte/Beinbeuger", pull: "Ziehen", core: "Rumpf",
+  rk_squat: "Kniebeugen", rk_push: "Liegestütze", rk_bridge: "Glute Bridge", rk_lunge: "Ausfallschritte",
+  rk_back: "Rückenstrecker (Superman)", rk_deadbug: "Dead Bug",
 };
 
 export interface Slot {
@@ -133,6 +154,10 @@ export interface Slot {
   role: "main" | "accessory";
   group: string; // recalibration group: lower | push | pull | core
   test: boolean; // AMRAP-tested in benchmark week
+  // Optional programme overrides (absent in the standard programme).
+  rest_s?: number;
+  cues?: string[];
+  warmup?: boolean; // warm-up sets; default: main lifts only
 }
 
 const slot = (id: string, label: string, options: string[], sets: number, rep_min: number, rep_max: number,
@@ -155,11 +180,6 @@ export const GYM_SESSIONS: Record<string, Slot[]> = {
   ],
 };
 
-export const SLOTS: Record<string, Slot> = Object.fromEntries(
-  Object.values(GYM_SESSIONS).flat().map((s) => [s.id, s]));
-
-export interface FamilySlot { family: string; sets: number; rep_min: number; rep_max: number; group: string; superset: string }
-
 // Home strength: antagonist supersets for time efficiency (Iversen et al. 2021).
 export const HOME_STRENGTH: FamilySlot[] = [
   { family: "push", sets: 3, rep_min: 6, rep_max: 20, group: "push", superset: "A" },
@@ -168,6 +188,132 @@ export const HOME_STRENGTH: FamilySlot[] = [
   { family: "hinge", sets: 3, rep_min: 6, rep_max: 20, group: "lower", superset: "B" },
   { family: "core", sets: 2, rep_min: 0, rep_max: 0, group: "core", superset: "C" },
 ];
+
+// ------------------------------------------------------------- programmes
+// "standard": the original adaptive programme (gym A/B + home ladders + cardio).
+// "rekomp": the "Trainingsplan Rekomposition" – full body twice a week in the gym
+// plus a no-equipment circuit at home, with the plan's exercises, rep ranges,
+// rest times and start weights. Both use the same models (e1RM Kalman filter,
+// bodyweight capacity, block/benchmark logic).
+
+/** A gym session item: a loaded slot, or a bodyweight / hold exercise (family slot). */
+export type GymItem = { slot: Slot } | { fam: FamilySlot };
+
+export interface Program {
+  id: string;
+  name: string;
+  description: string;
+  gym: Record<"gym_a" | "gym_b", GymItem[]>;
+  home: FamilySlot[];
+  home_note: string;
+  circuit_rounds_rest_s?: number;
+  schedule: Record<string, string>;
+  titles: Partial<Record<string, string>>;
+  /** Start weights (kg; per hand where the exercise is per hand) for the first session. */
+  seeds: Record<string, number>;
+  phases: boolean; // RIR phases (weeks 1–4 technique, then progression) and a review after week 12
+}
+
+const RK = (id: string, label: string, options: string[], sets: number, rep_min: number, rep_max: number,
+  role: Slot["role"], group: string, test: boolean, rest_s: number, cues: string[], warmup = false): GymItem =>
+  ({ slot: { ...slot(id, label, options, sets, rep_min, rep_max, role, group, test), rest_s, cues, warmup } });
+
+const RK_CIRCUIT: FamilySlot[] = [
+  { family: "rk_squat", key: "rh_squat", sets: 3, rep_min: 15, rep_max: 20, group: "lower", superset: "Z",
+    ladder: ["box_squat", "squat_bw", "squat_tempo"], start: "squat_bw", rest_s: 120 },
+  { family: "rk_push", key: "rh_push", sets: 3, rep_min: 5, rep_max: 20, group: "push", superset: "Z",
+    ladder: ["pushup_incline_table", "pushup_incline_chair", "pushup", "pushup_decline"], start: "pushup_incline_chair", rest_s: 120 },
+  { family: "rk_bridge", key: "rh_bridge", sets: 3, rep_min: 15, rep_max: 20, group: "lower", superset: "Z",
+    ladder: ["glute_bridge", "single_leg_bridge"], start: "glute_bridge", rest_s: 120 },
+  { family: "rk_lunge", key: "rh_lunge", sets: 3, rep_min: 8, rep_max: 10, group: "lower", superset: "Z",
+    ladder: ["reverse_lunge_assisted", "reverse_lunge", "reverse_lunge_slow"], start: "reverse_lunge", rest_s: 120,
+    label: "Ausfallschritte (pro Seite)" },
+  { family: "rk_back", key: "rh_back", sets: 3, rep_min: 10, rep_max: 15, group: "pull", superset: "Z",
+    ladder: ["superman", "superman_hold"], start: "superman", rest_s: 120 },
+  { family: "rk_deadbug", key: "rh_core", sets: 3, rep_min: 8, rep_max: 10, group: "core", superset: "Z",
+    ladder: ["deadbug_legs", "deadbug"], start: "deadbug_legs", rest_s: 120, label: "Dead Bug (pro Seite)" },
+];
+
+export const PROGRAMS: Record<string, Program> = {
+  standard: {
+    id: "standard", name: "Standard (adaptiv)",
+    description: "2 Gym-Tage (Kniebeuge/Drücken, Kreuzheben/Ziehen), Körpergewichts-Kraft, Intervalle und lockere Ausdauer.",
+    gym: { gym_a: GYM_SESSIONS.gym_a.map((s) => ({ slot: s })), gym_b: GYM_SESSIONS.gym_b.map((s) => ({ slot: s })) },
+    home: HOME_STRENGTH,
+    home_note: "",
+    schedule: { "0": "gym", "1": "hiit", "2": "home_strength", "3": "gym", "4": "zone2", "5": "home_strength", "6": "rest" },
+    titles: {}, seeds: {}, phases: false,
+  },
+  rekomp: {
+    id: "rekomp", name: "Rekomposition",
+    description: "Fett abbauen, Muskeln aufbauen: 2× Ganzkörper im Gym, 1–2× Zirkel zu Hause, ca. 3 h pro Woche.",
+    gym: {
+      gym_a: [
+        RK("ra_legpress", "Beinpresse", ["leg_press"], 3, 8, 12, "main", "lower", true, 120,
+          ["Füße schulterbreit", "Knie nicht ganz durchstrecken"], true),
+        RK("ra_bench", "Bankdrücken flach", ["db_bench_press", "machine_chest_press"], 3, 8, 12, "main", "push", true, 120,
+          ["Schulterblätter zusammen", "Ellbogen ca. 45°"]),
+        RK("ra_pulldown", "Latzug breit", ["lat_pulldown"], 3, 8, 12, "main", "pull", true, 120,
+          ["Ellbogen Richtung Hüfte", "Brust raus, nicht mit Schwung"]),
+        RK("ra_rdl", "Rumänisches Kreuzheben", ["db_romanian_deadlift", "romanian_deadlift"], 3, 10, 12, "main", "lower", false, 120,
+          ["Hüfte nach hinten, Rücken gerade", "Dehnung hinten im Oberschenkel"]),
+        RK("ra_shoulder", "Schulterdrücken", ["machine_shoulder_press", "db_shoulder_press"], 2, 10, 12, "accessory", "push", false, 90,
+          ["Nicht ins Hohlkreuz gehen"]),
+        RK("ra_triceps", "Trizeps", ["triceps_pushdown"], 2, 10, 15, "accessory", "push", false, 60,
+          ["Oberarme bleiben am Körper"]),
+        { fam: { family: "core", key: "ra_core", sets: 3, rep_min: 0, rep_max: 0, group: "core", superset: null, rest_s: 60 } },
+      ],
+      gym_b: [
+        RK("rb_squat", "Kniebeuge", ["goblet_squat", "hack_squat"], 3, 8, 12, "main", "lower", true, 120,
+          ["So tief wie möglich mit geradem Rücken"], true),
+        RK("rb_row", "Rudern sitzend", ["machine_row", "cable_row"], 3, 8, 12, "main", "pull", true, 120,
+          ["Schulterblätter zuerst nach hinten ziehen"]),
+        RK("rb_incline", "Schrägbankdrücken", ["db_incline_press"], 3, 8, 12, "main", "push", true, 120, ["Bank auf 30°"]),
+        RK("rb_legcurl", "Beinbeuger", ["leg_curl"], 3, 10, 15, "accessory", "lower", false, 90, ["Langsam ablassen"]),
+        RK("rb_facepull", "Face Pulls", ["face_pull"], 2, 12, 15, "accessory", "pull", false, 60,
+          ["Für die Haltung", "Seil zur Stirn ziehen"]),
+        RK("rb_curl", "Bizeps-Curls", ["biceps_curl", "db_biceps_curl"], 2, 10, 12, "accessory", "pull", false, 60,
+          ["Ohne Schwung aus dem Rücken"]),
+        { fam: { family: "rk_deadbug", key: "rb_core", sets: 3, rep_min: 8, rep_max: 10, group: "core", superset: null,
+          ladder: ["deadbug_legs", "deadbug"], start: "deadbug", rest_s: 60, label: "Dead Bug (pro Seite)" } },
+      ],
+    },
+    home: RK_CIRCUIT,
+    home_note: "Zirkel: alle Übungen nacheinander, dann 2 min Pause – 3 Runden, ca. 25–30 min. "
+      + "Zum Schluss je 30–45 s pro Seite die Hüftbeuger dehnen (Ausfallschritt-Kniestand).",
+    schedule: { "0": "gym", "1": "rest", "2": "home_strength", "3": "gym", "4": "rest", "5": "home_strength", "6": "rest" },
+    titles: {
+      gym_a: "Gym A – Beine, Brust, Rücken",
+      gym_b: "Gym B – Beine, Rücken, Schultern, Arme",
+      home_strength: "Home-Zirkel (ohne Geräte)",
+      bench_gym_a: "Benchmark Gym A",
+      bench_gym_b: "Benchmark Gym B",
+      bench_home: "Benchmark Home-Zirkel",
+    },
+    seeds: { lat_pulldown: 25, machine_row: 27.5, db_incline_press: 13, biceps_curl: 20 },
+    phases: true,
+  },
+};
+
+export const PROGRAM_IDS = Object.keys(PROGRAMS);
+
+export function programOf(id: string | null | undefined): Program {
+  return PROGRAMS[id ?? "standard"] ?? PROGRAMS.standard;
+}
+
+export const gymSlots = (p: Program): Slot[] =>
+  Object.values(p.gym).flat().flatMap((it) => ("slot" in it ? [it.slot] : []));
+
+/** Every slot of every programme (slot ids are unique across programmes). */
+export const SLOTS: Record<string, Slot> = Object.fromEntries(
+  Object.values(PROGRAMS).flatMap(gymSlots).map((s) => [s.id, s]));
+
+export interface FamilySlot {
+  family: string; sets: number; rep_min: number; rep_max: number; group: string; superset: string | null;
+  // Optional programme overrides (absent in the standard programme).
+  key?: string; ladder?: string[]; start?: string; rest_s?: number; label?: string;
+}
+
 
 // Conditioning pool (no equipment): [name, high impact].
 export const HIIT_MOVES: [string, boolean][] = [
@@ -218,8 +364,15 @@ export const DEFAULT_SCHEDULE: Record<string, string> = { // ISO weekday 0=Mon
 };
 export const SCHEDULE_CHOICES = ["gym", "home_strength", "hiit", "zone2", "rest"];
 
-export function defaultSlotChoices(): Record<string, string> {
-  return Object.fromEntries(Object.values(SLOTS).map((s) => [s.id, s.options[0]]));
+export function defaultSlotChoices(program = "standard"): Record<string, string> {
+  return Object.fromEntries(gymSlots(programOf(program)).map((s) => [s.id, s.options[0]]));
+}
+
+/** Workout titles as the programme names them. */
+export function workoutTypes(program: string): Record<string, string> {
+  const t: Record<string, string> = { ...WORKOUT_TYPES };
+  for (const [k, v] of Object.entries(programOf(program).titles)) if (v) t[k] = v;
+  return t;
 }
 
 export function available(e: Exercise, equipment: Record<string, boolean>, lowImpact: boolean): boolean {
@@ -240,5 +393,9 @@ export function catalogPayload() {
     family_names: FAMILY_NAMES,
     workout_types: WORKOUT_TYPES,
     schedule_choices: [...SCHEDULE_CHOICES],
+    programs: Object.fromEntries(Object.values(PROGRAMS).map((p) => [p.id, {
+      name: p.name, description: p.description, schedule: { ...p.schedule },
+      gym: Object.fromEntries(Object.entries(p.gym).map(([k, items]) => [k, items.flatMap((it) => ("slot" in it ? [it.slot.id] : []))])),
+    }])),
   };
 }

@@ -144,6 +144,8 @@ export interface Profile {
   equipment: Record<string, boolean>;
   parq: Record<string, boolean> | null;
   onboarded: boolean;
+  program: string;
+  program_start: string | null;
 }
 
 export interface Catalog {
@@ -152,6 +154,7 @@ export interface Catalog {
   families: Record<string, string[]>;
   family_names: Record<string, string>;
   workout_types: Record<string, string>;
+  programs: Record<string, { name: string; description: string; schedule: Record<string, string>; gym: Record<string, string[]> }>;
 }
 
 export interface Point { date: string; value: number; sd?: number | null }

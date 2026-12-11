@@ -6,8 +6,9 @@
 import type { Database, SqlJsStatic, SqlValue } from "sql.js";
 import m001 from "./migrations/001_init.sql?raw";
 import m002 from "./migrations/002_local.sql?raw";
+import m003 from "./migrations/003_program.sql?raw";
 
-export const MIGRATIONS: [number, string][] = [[1, m001], [2, m002]];
+export const MIGRATIONS: [number, string][] = [[1, m001], [2, m002], [3, m003]];
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1][0];
 export const LOCAL_USER = 1;
 

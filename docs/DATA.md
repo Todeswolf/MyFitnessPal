@@ -11,7 +11,7 @@ eigene Fortschritt als auch der **Algorithmus selbst** evaluieren.
   Python (`sqlite3`, pandas), R oder „DB Browser for SQLite“ öffnen und wieder in die App einspielen.
 * **CSV-Export (ZIP)** – alle Tabellen unten als CSV (`mfp_<tabelle>.csv`, UTF-8, Komma-getrennt).
 
-Schema-Version: `PRAGMA user_version` = 2 (Migrationen in `frontend/src/core/migrations/`).
+Schema-Version: `PRAGMA user_version` = 3 (Migrationen in `frontend/src/core/migrations/`).
 Exporte der früheren Server-Version (Version 1) lassen sich einspielen und werden automatisch migriert.
 Die Tabelle `users` enthält nur den einen lokalen Nutzer (id 1).
 
@@ -60,3 +60,12 @@ Blöcke mit `start_date`, `end_date`, `status`, `volume_adj_json` (Satz-Anpassun
 
 Siehe `analysis/example_analysis.py` (pandas): e1RM-Verlauf, RIR-Kalibrierung
 (Soll- vs. Ist-Wiederholungen) und Zusammenhang Readiness ↔ Leistung.
+
+## Programme
+
+`profile.program` (`standard` | `rekomp`) und `profile.program_start` (Datum der Wahl, ab dem die
+Phasen gezählt werden) kamen mit Migration 003. Beim Wechsel zu *Rekomposition* legt die App für
+Übungen ohne bisherige Schätzung die Startgewichte des Plans als e1RM an
+(`state_history.source = 'seed'`, `observation` = Startgewicht). Die Zirkel-Übungen zu Hause haben
+eigene Kapazitäts-Schlüssel (`bwcap:rk_squat`, `bwcap:rk_push`, `bwcap:rk_bridge`, `bwcap:rk_lunge`,
+`bwcap:rk_back`, `bwcap:rk_deadbug`).

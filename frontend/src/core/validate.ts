@@ -60,10 +60,11 @@ export const ProfileIn = object({
   low_impact: optional(bool),
   cardio_test: optional(oneOf("cooper", "ukk")),
   schedule: optional(record(oneOf("gym", "home_strength", "hiit", "zone2", "rest"), 7)),
-  slot_choices: optional(record(str({ max: 60 }), 20)),
+  slot_choices: optional(record(str({ max: 60 }), 40)),
   equipment: optional(record(bool, 10)),
   parq: optional(record(bool, 12)),
   onboarded: optional(bool),
+  program: optional(oneOf("standard", "rekomp")),
 });
 
 export const ReadinessIn = object({

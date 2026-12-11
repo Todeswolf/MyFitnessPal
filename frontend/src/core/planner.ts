@@ -4,7 +4,7 @@
 // was done* – important for later analysis of the algorithm itself.
 
 import type { Block, PresSet, Prescription, ReadinessClass } from "../lib/types";
-import { READINESS_ADJUST, targetRir } from "./adaptation";
+import { phasedRir, READINESS_ADJUST, targetRir } from "./adaptation";
 import * as C from "./catalog";
 import { pyRound } from "./num";
 import { chooseVariation, holdPrescription, loadFor, roundTo } from "./strength";
@@ -28,6 +28,8 @@ export interface PlanContext {
   hiit_level: number;
   zone2_min: number;
   cardio_test: "cooper" | "ukk";
+  program: string;
+  program_week: number; // weeks since the programme was chosen (1 = first week)
 }
 
 export function planContext(workoutType: string, o: Partial<PlanContext> = {}): PlanContext {
@@ -35,6 +37,7 @@ export function planContext(workoutType: string, o: Partial<PlanContext> = {}): 
     workout_type: workoutType, week: 1, deload: false, readiness: "green", slot_choices: C.defaultSlotChoices(),
     volume_adj: {}, e1rm: {}, bw_capacity: {}, bw_current: {}, hold: {}, bodyweight_kg: 80,
     equipment: { door: true, table: false }, low_impact: true, hiit_level: 0, zone2_min: 30, cardio_test: "cooper",
+    program: "standard", program_week: 1,
     ...o,
   };
 }
@@ -48,7 +51,9 @@ function setsFor(base: number, role: string, group: string, ctx: PlanContext): n
 }
 
 const rirFor = (role: string, ctx: PlanContext) =>
-  Math.min(4, targetRir(ctx.week, role, ctx.deload) + READINESS_ADJUST[ctx.readiness].rir_delta);
+  Math.min(4, (C.programOf(ctx.program).phases
+    ? phasedRir(ctx.program_week, ctx.week, role, ctx.deload)
+    : targetRir(ctx.week, role, ctx.deload)) + READINESS_ADJUST[ctx.readiness].rir_delta);
 
 function warmups(workLoad: number, increment: number): PresSet[] {
   if (workLoad <= 0) return [];
@@ -65,10 +70,10 @@ function loadedBlock(slot: C.Slot, ctx: PlanContext, test: boolean): Block {
   const targetReps = slot.rep_min + Math.floor((slot.rep_max - slot.rep_min) / 2);
   const block: Block = {
     key: slot.id, exercise_id: exId, name: ex.name, kind: "loaded",
-    label: slot.label, role: slot.role, group: slot.group, cues: [...ex.cues],
+    label: slot.label, role: slot.role, group: slot.group, cues: [...(slot.cues ?? ex.cues)],
     increment_kg: ex.increment_kg, per_hand: ex.per_hand,
     rep_min: slot.rep_min, rep_max: slot.rep_max, target_rir: rir,
-    rest_s: slot.role === "main" ? MAIN_REST_S : ACC_REST_S,
+    rest_s: slot.rest_s ?? (slot.role === "main" ? MAIN_REST_S : ACC_REST_S),
     calibrate: e1rm === undefined, test: false, sets: [],
   };
   if (test && e1rm) {
@@ -79,14 +84,14 @@ function loadedBlock(slot: C.Slot, ctx: PlanContext, test: boolean): Block {
   }
   const n = setsFor(slot.sets, slot.role, slot.group, ctx);
   const load = e1rm ? roundTo(loadFor(e1rm, targetReps, rir), ex.increment_kg) : null;
-  if (load && slot.role === "main") block.sets.push(...warmups(load, ex.increment_kg));
+  if (load && (slot.warmup ?? slot.role === "main")) block.sets.push(...warmups(load, ex.increment_kg));
   for (let i = 0; i < n; i++) block.sets.push({ type: "work", load, reps: targetReps, rir });
   return block;
 }
 
-function ladder(family: string, ctx: PlanContext): [string, number][] {
+function ladder(ids: string[], ctx: PlanContext): [string, number][] {
   const out: [string, number][] = [];
-  for (const id of C.FAMILIES[family]) {
+  for (const id of ids) {
     const ex = C.EXERCISES[id];
     if (C.available(ex, ctx.equipment, ctx.low_impact) && ex.bw_factor !== null) out.push([id, ex.bw_factor]);
   }
@@ -99,7 +104,7 @@ const CALIBRATION_START: Record<string, string> = {
 
 function bwBlock(fs: C.FamilySlot, ctx: PlanContext, test: boolean): Block {
   if (fs.family === "core") return holdBlock(fs, ctx, test);
-  const lad = ladder(fs.family, ctx);
+  const lad = ladder(fs.ladder ?? C.FAMILIES[fs.family], ctx);
   const rir = rirFor("bodyweight", ctx);
   const cap = ctx.bw_capacity[fs.family];
   const current = ctx.bw_current[fs.family];
@@ -107,7 +112,7 @@ function bwBlock(fs: C.FamilySlot, ctx: PlanContext, test: boolean): Block {
   if (cap === undefined) {
     // Calibration: start from a conservative default variation.
     const ids = lad.map(([e]) => e);
-    const def = CALIBRATION_START[fs.family];
+    const def = fs.start ?? CALIBRATION_START[fs.family];
     eid = ids.includes(current) ? current : ids.includes(def) ? def : ids[0];
     target = 10;
     pred = null;
@@ -117,10 +122,10 @@ function bwBlock(fs: C.FamilySlot, ctx: PlanContext, test: boolean): Block {
   }
   const ex = C.EXERCISES[eid];
   const block: Block = {
-    key: `home_${fs.family}`, exercise_id: eid, name: ex.name, kind: "bodyweight",
-    family: fs.family, label: C.FAMILY_NAMES[fs.family], group: fs.group, role: "bodyweight",
+    key: fs.key ?? `home_${fs.family}`, exercise_id: eid, name: ex.name, kind: "bodyweight",
+    family: fs.family, label: fs.label ?? C.FAMILY_NAMES[fs.family], group: fs.group, role: "bodyweight",
     cues: [...ex.cues], needs: ex.needs, superset: fs.superset,
-    rep_min: fs.rep_min, rep_max: fs.rep_max, target_rir: rir, rest_s: BW_REST_S,
+    rep_min: fs.rep_min, rep_max: fs.rep_max, target_rir: rir, rest_s: fs.rest_s ?? BW_REST_S,
     calibrate: cap === undefined, predicted_rtf: pred, test,
     ladder: lad.map(([e]) => e), sets: [],
   };
@@ -140,9 +145,9 @@ function holdBlock(fs: C.FamilySlot, ctx: PlanContext, test: boolean): Block {
   const [level, secs] = holdPrescription(cap0, level0, ids.length);
   const ex = C.EXERCISES[ids[level]];
   const block: Block = {
-    key: "home_core", exercise_id: ex.id, name: ex.name, kind: "hold", family: "core",
+    key: fs.key ?? "home_core", exercise_id: ex.id, name: ex.name, kind: "hold", family: "core",
     label: C.FAMILY_NAMES.core, group: "core", role: "bodyweight", cues: [...ex.cues],
-    superset: null, rest_s: 45, calibrate: ctx.hold.core === undefined, test,
+    superset: null, rest_s: fs.rest_s ?? 45, calibrate: ctx.hold.core === undefined, test,
     ladder: [...ids], sets: [],
   };
   block.sets = test
@@ -182,16 +187,24 @@ function zone2Block(ctx: PlanContext, minutes?: number): Block {
 
 export function buildPrescription(ctx: PlanContext): Prescription {
   const t = ctx.workout_type;
+  const prog = C.programOf(ctx.program);
   const notes: string[] = [];
   const blocks: Block[] = [];
   if (ctx.readiness === "yellow") notes.push("Bereitschaft gelb: etwas mehr Reserve (RIR +1), weniger Zusatzsätze.");
   else if (ctx.readiness === "red") notes.push("Bereitschaft rot: stark reduziert. Erwäge stattdessen eine Erholungseinheit.");
   if (ctx.deload) notes.push("Test- & Entlastungswoche: halbes Volumen, viel Reserve.");
+  if (prog.phases && !t.startsWith("bench_")) {
+    if (ctx.program_week <= 4) notes.push(`Phase 1 (Woche ${ctx.program_week} von 4): Technik lernen, Gewichte finden – nie bis zum Versagen.`);
+    else if (ctx.program_week <= 12) notes.push(`Phase 2 (Woche ${ctx.program_week} von 12): konsequent steigern, 1–2 Wdh. Reserve.`);
+    else notes.push(`Woche ${ctx.program_week}: Die 12 Wochen sind um – Zeit, den Plan zu überprüfen.`);
+  }
 
   if (["gym_a", "gym_b", "bench_gym_a", "bench_gym_b"].includes(t)) {
     const session = t.replace("bench_", "");
     const test = t.startsWith("bench_");
-    for (const slot of C.GYM_SESSIONS[session]) blocks.push(loadedBlock(slot, ctx, test && slot.test));
+    for (const it of prog.gym[session as "gym_a" | "gym_b"]) {
+      blocks.push("slot" in it ? loadedBlock(it.slot, ctx, test && it.slot.test) : bwBlock(it.fam, ctx, false));
+    }
     if (blocks.some((b) => b.calibrate)) {
       notes.push("Kalibrierung: Wähle bei markierten Übungen ein Gewicht, das du ca. im Zielbereich schaffst. "
         + "Nach dem ersten Satz rechnet die App für dich.");
@@ -202,10 +215,10 @@ export function buildPrescription(ctx: PlanContext): Prescription {
     }
   } else if (t === "home_strength" || t === "bench_home") {
     const test = t === "bench_home";
-    for (const fs of C.HOME_STRENGTH) blocks.push(bwBlock(fs, ctx, test));
+    for (const fs of prog.home) blocks.push(bwBlock(fs, ctx, test));
     notes.push(test
       ? "Max-Test: je Übung ein Satz bis zum technischen Versagen, 3 min Pause."
-      : "Supersätze: A1/A2 und B1/B2 abwechselnd – spart Zeit ohne Effektverlust.");
+      : prog.home_note || "Supersätze: A1/A2 und B1/B2 abwechselnd – spart Zeit ohne Effektverlust.");
   } else if (t === "hiit") {
     blocks.push(hiitBlock(ctx));
   } else if (t === "zone2") {
@@ -226,5 +239,5 @@ export function buildPrescription(ctx: PlanContext): Prescription {
   } else {
     throw new Error(`unknown workout type ${t}`);
   }
-  return { type: t, title: C.WORKOUT_TYPES[t], week: ctx.week, deload: ctx.deload, readiness: ctx.readiness, notes, blocks };
+  return { type: t, title: C.workoutTypes(ctx.program)[t], week: ctx.week, deload: ctx.deload, readiness: ctx.readiness, notes, blocks };
 }

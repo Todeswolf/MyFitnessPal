@@ -36,7 +36,7 @@ export class LocalApi {
 
     r("GET", "/api/catalog", false, () => catalogPayload());
     r("GET", "/api/profile", true, () => s.getProfile());
-    r("PUT", "/api/profile", true, (_, b) => s.updateProfile(V.parse(V.ProfileIn, b)));
+    r("PUT", "/api/profile", true, (_, b) => s.updateProfile(V.parse(V.ProfileIn, b), env.today()));
     r("PUT", "/api/readiness/{day}", true, ([day], b) => s.putReadiness(this.day(day), V.parse(V.ReadinessIn, b)));
     r("PUT", "/api/body/{day}", true, ([day], b) => {
       const d = this.day(day);

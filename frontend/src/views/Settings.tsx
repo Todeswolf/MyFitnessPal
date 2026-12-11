@@ -29,6 +29,16 @@ export function ScheduleEditor({ schedule, onChange }: { schedule: Record<string
   );
 }
 
+export function ProgramPicker({ cat, value, onChange }: { cat: Catalog; value: string; onChange: (v: string) => void }) {
+  return (
+    <div class="stack">
+      <Seg label="Programm" value={value} onChange={onChange}
+        options={Object.entries(cat.programs).map(([id, pr]) => ({ v: id, l: pr.name }))} />
+      <p class="small muted">{cat.programs[value]?.description}</p>
+    </div>
+  );
+}
+
 export function SettingsView() {
   const [p, setP] = useState<Profile | null>(null);
   const [cat, setCat] = useState<Catalog | null>(cacheGet("catalog"));
@@ -43,7 +53,7 @@ export function SettingsView() {
 
   const save = async () => {
     try {
-      const { onboarded: _o, parq: _q, ...rest } = p;
+      const { onboarded: _o, parq: _q, program_start: _s, ...rest } = p;
       setP(await api<Profile>("PUT", "/api/profile", rest));
       setDirty(false);
       toast("Gespeichert – gilt ab der nächsten Einheit");
@@ -55,6 +65,12 @@ export function SettingsView() {
       <h1>Profil & Einstellungen</h1>
 
       <div class="card stack">
+        <h2>Programm</h2>
+        {cat?.programs && <ProgramPicker cat={cat} value={p.program} onChange={(v) => upd({ program: v, schedule: { ...cat.programs[v].schedule } })} />}
+        {p.program_start && <p class="small muted">Aktiv seit {new Date(p.program_start).toLocaleDateString("de-DE")}. Ein Wechsel übernimmt den Wochenplan des Programms; deine bisherigen Werte bleiben erhalten.</p>}
+      </div>
+
+      <div class="card stack">
         <h2>Wochenplan</h2>
         <ScheduleEditor schedule={p.schedule} onChange={(s) => upd({ schedule: s })} />
       </div>
@@ -62,8 +78,9 @@ export function SettingsView() {
       <div class="card stack">
         <h2>Übungen im Gym</h2>
         <p class="muted small">Wähle pro Bewegungsmuster die Variante, die dein Gym hat und die sich für dich gut anfühlt. Der Fortschritt wird je Übung getrennt gemessen.</p>
-        {cat && Object.entries(cat.slots).map(([sid, s]) => (
-          <label class="field">{sid.startsWith("a_") ? "A" : "B"} · {s.label}
+        {cat && Object.entries(cat.programs?.[p.program]?.gym ?? {}).flatMap(([session, ids]) => ids.map((sid) => [session, sid, cat.slots[sid]] as const))
+          .filter(([, , s]) => s.options.length > 1).map(([session, sid, s]) => (
+          <label class="field">{session === "gym_a" ? "A" : "B"} · {s.label}
             <select class="input" value={p.slot_choices[sid]} onChange={(e) => upd({ slot_choices: { ...p.slot_choices, [sid]: (e.target as HTMLSelectElement).value } })}>
               {s.options.map((o) => <option value={o}>{cat.exercises[o].name}</option>)}
             </select>
